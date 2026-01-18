@@ -354,9 +354,15 @@ def get_available_slots(
     start = datetime.fromisoformat(start_date)
     end = datetime.fromisoformat(end_date)
     
-    # Get availabilities
-    p_avail = {a['day_of_week']: a for a in participant.get('availabilities', [])}
-    l_avail = {a['day_of_week']: a for a in lecturer.get('availabilities', [])}
+    # Default availability: Mon-Fri 9:00-17:00
+    default_avail = {i: {'day_of_week': i, 'start_time': '09:00', 'end_time': '17:00'} for i in range(5)}
+    
+    # Get availabilities (use defaults if none defined)
+    p_avail_list = participant.get('availabilities', [])
+    l_avail_list = lecturer.get('availabilities', [])
+    
+    p_avail = {a['day_of_week']: a for a in p_avail_list} if p_avail_list else default_avail.copy()
+    l_avail = {a['day_of_week']: a for a in l_avail_list} if l_avail_list else default_avail.copy()
     
     # Check program period for participant
     p_start = participant.get('program_start')
@@ -379,7 +385,7 @@ def get_available_slots(
     while current <= end:
         dow = current.weekday()
         
-        # Check if both have availability on this day
+        # Check if both have availability on this day (or use defaults)
         if dow in p_avail and dow in l_avail:
             p_slot = p_avail[dow]
             l_slot = l_avail[dow]
