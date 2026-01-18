@@ -4,11 +4,18 @@
   "private": true,
   "dependencies": {
     "axios": "^1.8.4",
+    "clsx": "^2.1.1",
     "cra-template": "1.2.0",
+    "date-fns": "^4.1.0",
+    "framer-motion": "^12.27.0",
+    "lucide-react": "^0.562.0",
     "react": "^19.0.0",
+    "react-day-picker": "^9.13.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.5.1",
-    "react-scripts": "5.0.1"
+    "react-scripts": "5.0.1",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.4.0"
   },
   "scripts": {
     "start": "craco start",
