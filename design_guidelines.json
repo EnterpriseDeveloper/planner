@@ -1,0 +1,177 @@
+{
+  "design_system": {
+    "identity": {
+      "name": "Clarity Canvas",
+      "metaphor": "A smart physical planner - tactile, organized, breathing.",
+      "principles": [
+        "Fusion: Swiss Precision x Organic Warmth",
+        "Emotion: Calm Authority",
+        "Content: Time is the hero",
+        "Detail: Micro-interactions on time slots",
+        "Space: Generous padding to reduce cognitive load"
+      ]
+    },
+    "typography": {
+      "font_family": {
+        "headings": "Manrope, sans-serif",
+        "body": "Public Sans, sans-serif",
+        "mono": "JetBrains Mono, monospace"
+      },
+      "weights": {
+        "light": 300,
+        "regular": 400,
+        "medium": 500,
+        "bold": 700,
+        "black": 800
+      },
+      "scale": {
+        "h1": "text-4xl md:text-5xl font-bold tracking-tight",
+        "h2": "text-3xl font-bold tracking-tight",
+        "h3": "text-2xl font-semibold tracking-tight",
+        "body_lg": "text-lg leading-relaxed",
+        "body_base": "text-base leading-relaxed",
+        "caption": "text-sm text-muted-foreground tracking-wide uppercase"
+      }
+    },
+    "colors": {
+      "palette": {
+        "background": "#FAFAF9",
+        "surface": "#FFFFFF",
+        "foreground": "#1C1917",
+        "primary": "#4F46E5",
+        "primary_foreground": "#FFFFFF",
+        "secondary": "#E7E5E4",
+        "secondary_foreground": "#1C1917",
+        "accent": "#F5F5F4",
+        "accent_foreground": "#1C1917",
+        "muted": "#F5F5F4",
+        "muted_foreground": "#78716C",
+        "border": "#E7E5E4",
+        "input": "#E7E5E4",
+        "ring": "#4F46E5"
+      },
+      "semantic": {
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "error": "#EF4444",
+        "info": "#3B82F6",
+        "lecturer": "#6366F1",
+        "participant": "#EC4899",
+        "availability": "#84CC16"
+      },
+      "gradients": {
+        "subtle_glow": "radial-gradient(circle at 50% 0%, rgba(79, 70, 229, 0.1) 0%, transparent 50%)"
+      }
+    },
+    "spacing": {
+      "container_padding": "p-6 md:p-12",
+      "element_gap": "gap-6",
+      "section_gap": "gap-12",
+      "radius": {
+        "sm": "rounded-sm",
+        "md": "rounded-md",
+        "lg": "rounded-lg",
+        "xl": "rounded-xl",
+        "full": "rounded-full"
+      }
+    },
+    "layout": {
+      "grid_system": "Bento Grid Mode B (High Density)",
+      "container_max_width": "max-w-7xl mx-auto",
+      "sidebar_width": "w-64",
+      "z_index": {
+        "modal": 50,
+        "dropdown": 40,
+        "sticky": 30,
+        "default": 1
+      }
+    },
+    "components": {
+      "buttons": {
+        "primary": "bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 rounded-md transition-all shadow-sm hover:shadow-md active:scale-95",
+        "secondary": "bg-secondary text-secondary-foreground hover:bg-secondary/80 h-10 px-4 py-2 rounded-md transition-all",
+        "ghost": "hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 rounded-md transition-all",
+        "outline": "border border-input bg-background hover:bg-accent hover:text-accent-foreground h-10 px-4 py-2 rounded-md transition-all"
+      },
+      "cards": {
+        "base": "bg-card text-card-foreground rounded-xl border border-border shadow-sm hover:shadow-md transition-shadow duration-200",
+        "interactive": "cursor-pointer hover:border-primary/50 hover:ring-1 hover:ring-primary/50"
+      },
+      "inputs": {
+        "base": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+      },
+      "calendar": {
+        "wrapper": "bg-white rounded-xl border border-border shadow-sm p-4",
+        "header": "flex justify-between items-center mb-4",
+        "grid": "border-collapse w-full",
+        "cell": "border border-border/50 h-32 p-2 align-top hover:bg-accent/50 transition-colors",
+        "event": "rounded-md px-2 py-1 text-xs font-medium truncate cursor-pointer hover:opacity-80 transition-opacity shadow-sm"
+      }
+    },
+    "motion": {
+      "transitions": {
+        "default": "transition-all duration-200 ease-in-out",
+        "slow": "transition-all duration-500 ease-in-out",
+        "fast": "transition-all duration-100 ease-out"
+      },
+      "animations": {
+        "fade_in": "animate-in fade-in duration-300",
+        "slide_up": "animate-in slide-in-from-bottom-4 duration-300",
+        "scale_in": "animate-in zoom-in-95 duration-200"
+      }
+    },
+    "assets": {
+      "icons": "lucide-react",
+      "images": {
+        "lecturers": [
+          {
+            "url": "https://images.unsplash.com/photo-1589220286904-3dcef62c68ee?crop=entropy&cs=srgb&fm=jpg&q=85",
+            "alt": "Professional Lecturer Female",
+            "category": "lecturer"
+          },
+          {
+            "url": "https://images.pexels.com/photos/1181519/pexels-photo-1181519.jpeg",
+            "alt": "Professional Lecturer Male",
+            "category": "lecturer"
+          }
+        ],
+        "participants": [
+          {
+            "url": "https://images.unsplash.com/photo-1495716868937-273203d5bb0c?crop=entropy&cs=srgb&fm=jpg&q=85",
+            "alt": "Student Female",
+            "category": "participant"
+          },
+          {
+            "url": "https://images.unsplash.com/photo-1515886412143-b75d90b752d6?crop=entropy&cs=srgb&fm=jpg&q=85",
+            "alt": "Student Male",
+            "category": "participant"
+          }
+        ]
+      }
+    },
+    "accessibility": {
+      "contrast": "WCAG AA compliant",
+      "focus_states": "Visible ring-2 ring-offset-2 ring-primary",
+      "aria_labels": "Mandatory for all icon-only buttons"
+    },
+    "instructions_to_main_agent": [
+      "INSTALL DEPENDENCIES: npm install lucide-react date-fns clsx tailwind-merge react-day-picker recharts framer-motion sonner",
+      "THEME: Use the 'colors' object in tailwind.config.js to enforce the palette.",
+      "LAYOUT: Implement the Bento Grid for the dashboard. Do not use simple columns.",
+      "CALENDAR: Build a custom calendar view or heavily style a library to match the 'Clarity Canvas' aesthetic. No default library styles.",
+      "AI MODAL: Make the AI suggestion modal feel 'magical' with a subtle glow gradient background and smooth transitions.",
+      "DATA-TESTID: Add data-testid to all interactive elements (buttons, inputs, calendar cells).",
+      "LANGUAGE: Ensure all UI text is in German as requested.",
+      "NO AUTH: Skip login screens. Direct entry to Dashboard."
+    ],
+    "universal_guidelines": [
+      "Avoid generic 'AI slop' designs. Be bold with spacing and typography.",
+      "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients.",
+      "Create depth through layered design elements with z-index hierarchy.",
+      "Use glass-morphism effects with backdrop filters (12-24px blur) for overlays.",
+      "Every interaction needs micro-animations.",
+      "Use 2-3x more spacing than feels comfortable.",
+      "Subtle grain textures and noise overlays separate good from extraordinary."
+    ]
+  }
+}
