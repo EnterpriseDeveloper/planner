@@ -398,37 +398,35 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
         </div>
       </div>
       <div className="form-group">
-        <label className="form-label">Dozent</label>
+        <label className="form-label">Dozent <span className="text-muted-foreground text-xs">(optional für interne Termine)</span></label>
         <select
-          value={form.lecturer_id}
-          onChange={e => setForm({ ...form, lecturer_id: e.target.value })}
+          value={form.lecturer_id || ''}
+          onChange={e => setForm({ ...form, lecturer_id: e.target.value || null })}
           className="form-input"
-          required
           data-testid="event-lecturer-select"
         >
-          <option value="">Dozent auswählen</option>
+          <option value="">Kein Dozent (interner Termin)</option>
           {lecturers.map(l => (
             <option key={l.id} value={l.id}>{l.name}</option>
           ))}
         </select>
       </div>
       <div className="form-group">
-        <label className="form-label">Teilnehmer</label>
+        <label className="form-label">Teilnehmer <span className="text-muted-foreground text-xs">(optional)</span></label>
         <select
-          value={form.participant_id}
-          onChange={e => setForm({ ...form, participant_id: e.target.value })}
+          value={form.participant_id || ''}
+          onChange={e => setForm({ ...form, participant_id: e.target.value || null })}
           className="form-input"
-          required
           data-testid="event-participant-select"
         >
-          <option value="">Teilnehmer auswählen</option>
+          <option value="">Kein Teilnehmer (interner Termin)</option>
           {participants.map(p => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
         </select>
       </div>
       <div className="form-group">
-        <label className="form-label">Kalender (optional)</label>
+        <label className="form-label">Kalender <span className="text-muted-foreground text-xs">(optional)</span></label>
         <select
           value={form.calendar_id || ''}
           onChange={e => setForm({ ...form, calendar_id: e.target.value || null })}
