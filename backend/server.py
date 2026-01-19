@@ -230,6 +230,54 @@ async def get_participant(participant_id: str):
         raise HTTPException(status_code=404, detail="Teilnehmer nicht gefunden")
     return Participant(**participant)
 
+@api_router.get("/participants/{participant_id}/events")
+async def get_participant_events(
+    participant_id: str,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    """Get all events for a participant (Akte/Historie)"""
+    participant = await db.participants.find_one({"id": participant_id}, {"_id": 0})
+    if not participant:
+        raise HTTPException(status_code=404, detail="Teilnehmer nicht gefunden")
+    
+    query = {"participant_id": participant_id}
+    if start_date:
+        query["date"] = {"$gte": start_date}
+    if end_date:
+        if "date" in query:
+            query["date"]["$lte"] = end_date
+        else:
+            query["date"] = {"$lte": end_date}
+    
+    events = await db.events.find(query, {"_id": 0}).sort("date", 1).to_list(10000)
+    
+    # Get lecturer names
+    lecturer_ids = list(set([e.get('lecturer_id') for e in events if e.get('lecturer_id')]))
+    lecturers = await db.lecturers.find({"id": {"$in": lecturer_ids}}, {"_id": 0}).to_list(1000)
+    lecturer_dict = {l['id']: l['name'] for l in lecturers}
+    
+    # Enrich events with lecturer names
+    for event in events:
+        event['lecturer_name'] = lecturer_dict.get(event.get('lecturer_id'), 'Kein Dozent')
+    
+    # Calculate statistics
+    total_minutes = sum([
+        (int(e['end_time'].split(':')[0]) * 60 + int(e['end_time'].split(':')[1])) -
+        (int(e['start_time'].split(':')[0]) * 60 + int(e['start_time'].split(':')[1]))
+        for e in events if 'start_time' in e and 'end_time' in e
+    ])
+    
+    return {
+        "participant": participant,
+        "events": events,
+        "statistics": {
+            "total_events": len(events),
+            "total_minutes": total_minutes,
+            "total_ue": round(total_minutes / 45, 1)
+        }
+    }
+
 @api_router.put("/participants/{participant_id}", response_model=Participant)
 async def update_participant(participant_id: str, data: ParticipantCreate):
     result = await db.participants.update_one(
