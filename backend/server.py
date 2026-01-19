@@ -728,6 +728,11 @@ async def get_ai_schedule_suggestions(request: AIScheduleRequest):
         if not lecturer:
             raise HTTPException(status_code=404, detail="Dozent nicht gefunden")
     
+    # Get program if specified
+    program = None
+    if request.program_id:
+        program = await db.programs.find_one({"id": request.program_id}, {"_id": 0})
+    
     # Get existing events
     query_conditions = [{"participant_id": request.participant_id}]
     if request.lecturer_id:
