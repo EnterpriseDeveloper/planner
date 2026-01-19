@@ -429,14 +429,14 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
         </select>
       </div>
       <div className="flex gap-3 pt-4">
-        {event && (
+        {isExistingEvent && (
           <button 
             type="button" 
-            onClick={() => onDelete(event.id)} 
+            onClick={handleDelete} 
             className="btn btn-danger"
             data-testid="event-delete-btn"
           >
-            <Trash2 size={18} />
+            <Trash2 size={18} /> Löschen
           </button>
         )}
         <button type="button" onClick={onClose} className="btn btn-secondary flex-1" data-testid="event-cancel-btn">
