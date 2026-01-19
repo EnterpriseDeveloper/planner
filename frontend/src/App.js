@@ -1197,14 +1197,14 @@ function App() {
   };
   
   const handleDeleteEvent = async (id) => {
-    if (window.confirm('Termin wirklich löschen?')) {
-      try {
-        await api.deleteEvent(id);
-        loadData();
-        setEventModal({ open: false, data: null });
-      } catch (e) {
-        console.error('Error deleting event:', e);
-      }
+    // Direkt löschen ohne confirm
+    try {
+      await api.deleteEvent(id);
+      await loadData();
+      setEventModal({ open: false, data: null });
+    } catch (e) {
+      console.error('Error deleting event:', e);
+      alert('Fehler beim Löschen des Termins');
     }
   };
   
