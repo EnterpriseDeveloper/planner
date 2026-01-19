@@ -316,6 +316,8 @@ const ParticipantForm = ({ participant, onSave, onClose }) => {
 const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose, onDelete }) => {
   // Prüfe ob es ein existierendes Event ist (hat eine id)
   const isExistingEvent = event && event.id;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   
   const [form, setForm] = useState({
     title: event?.title || 'Einzelcoaching',
@@ -332,9 +334,15 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
     await onSave(form);
   };
   
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    
     if (isExistingEvent && onDelete) {
-      onDelete(event.id);
+      setIsDeleting(true);
+      await onDelete(event.id);
     }
   };
   
