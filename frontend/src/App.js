@@ -1237,6 +1237,31 @@ function App() {
     });
   };
   
+  // Export functions
+  const handleExportPDF = () => {
+    const params = new URLSearchParams();
+    if (activeParticipants.length === 1) {
+      params.append('participant_id', activeParticipants[0]);
+    }
+    if (activeCalendars.length === 1) {
+      params.append('calendar_id', activeCalendars[0]);
+    }
+    window.open(`${API}/export/pdf?${params.toString()}`, '_blank');
+  };
+  
+  const handleExportExcel = () => {
+    const params = new URLSearchParams();
+    if (activeParticipants.length === 1) {
+      params.append('participant_id', activeParticipants[0]);
+    }
+    if (activeCalendars.length === 1) {
+      params.append('calendar_id', activeCalendars[0]);
+    }
+    window.open(`${API}/export/excel?${params.toString()}`, '_blank');
+  };
+  
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  
   return (
     <div className="App flex" data-testid="app-container">
       <Sidebar
@@ -1267,6 +1292,37 @@ function App() {
               </p>
             </div>
             <div className="flex gap-3">
+              {/* Export Dropdown */}
+              <div className="relative">
+                <button 
+                  onClick={() => setShowExportMenu(!showExportMenu)} 
+                  className="btn btn-secondary"
+                  data-testid="export-btn"
+                >
+                  <Download size={18} /> Export
+                </button>
+                {showExportMenu && (
+                  <div className="absolute right-0 mt-2 w-48 bg-surface rounded-lg shadow-lg border border-border z-50 animate-fade-in">
+                    <button
+                      onClick={() => { handleExportPDF(); setShowExportMenu(false); }}
+                      className="flex items-center gap-3 w-full px-4 py-3 text-left hover:bg-accent transition-colors rounded-t-lg"
+                      data-testid="export-pdf-btn"
+                    >
+                      <FileText size={18} className="text-error" />
+                      <span>Als PDF exportieren</span>
+                    </button>
+                    <button
+                      onClick={() => { handleExportExcel(); setShowExportMenu(false); }}
+                      className="flex items-center gap-3 w-full px-4 py-3 text-left hover:bg-accent transition-colors rounded-b-lg"
+                      data-testid="export-excel-btn"
+                    >
+                      <FileSpreadsheet size={18} className="text-success" />
+                      <span>Als Excel exportieren</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+              
               <button 
                 onClick={() => setAiModal(true)} 
                 className="btn btn-secondary"
