@@ -490,6 +490,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   const [form, setForm] = useState({
     participant_id: '',
     lecturer_ids: [], // Multiple lecturers
+    no_lecturer: false, // Option for no lecturer
     ue_per_session: 1, // UE per session (1 UE = 45 min)
     start_date: new Date().toISOString().split('T')[0],
     end_date: new Date(Date.now() + 60*24*60*60*1000).toISOString().split('T')[0], // +60 days
@@ -518,14 +519,15 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   // Toggle lecturer selection
   const toggleLecturer = (id) => {
     if (form.lecturer_ids.includes(id)) {
-      setForm({ ...form, lecturer_ids: form.lecturer_ids.filter(l => l !== id) });
+      setForm({ ...form, lecturer_ids: form.lecturer_ids.filter(l => l !== id), no_lecturer: false });
     } else {
-      setForm({ ...form, lecturer_ids: [...form.lecturer_ids, id] });
+      setForm({ ...form, lecturer_ids: [...form.lecturer_ids, id], no_lecturer: false });
     }
   };
   
   const getSuggestions = async () => {
-    if (!form.participant_id || form.lecturer_ids.length === 0) return;
+    // Allow either lecturers selected OR no_lecturer checked
+    if (!form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0)) return;
     setLoading(true);
     setSuggestions([]);
     
@@ -533,20 +535,37 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
       const totalSessions = calculateSessions();
       const durationMinutes = form.ue_per_session * UE_MINUTES;
       
-      // Get suggestions for each lecturer
       const allSuggestions = [];
-      for (const lecturerId of form.lecturer_ids) {
+      
+      if (form.no_lecturer) {
+        // Generate suggestions without lecturer
         const res = await api.getAISuggestions({
           participant_id: form.participant_id,
-          lecturer_id: lecturerId,
+          lecturer_id: null,
           duration_minutes: durationMinutes,
-          sessions_count: Math.ceil(totalSessions / form.lecturer_ids.length),
+          sessions_count: totalSessions,
           start_date: form.start_date,
           end_date: form.end_date,
           curriculum_text: form.curriculum_text || null
         });
         if (res.data.suggestions) {
           allSuggestions.push(...res.data.suggestions);
+        }
+      } else {
+        // Get suggestions for each lecturer
+        for (const lecturerId of form.lecturer_ids) {
+          const res = await api.getAISuggestions({
+            participant_id: form.participant_id,
+            lecturer_id: lecturerId,
+            duration_minutes: durationMinutes,
+            sessions_count: Math.ceil(totalSessions / form.lecturer_ids.length),
+            start_date: form.start_date,
+            end_date: form.end_date,
+            curriculum_text: form.curriculum_text || null
+          });
+          if (res.data.suggestions) {
+            allSuggestions.push(...res.data.suggestions);
+          }
         }
       }
       
