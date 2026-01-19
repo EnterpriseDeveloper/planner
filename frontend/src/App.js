@@ -444,10 +444,11 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
           <button 
             type="button" 
             onClick={handleDelete} 
-            className="btn btn-danger"
+            className={`btn ${confirmDelete ? 'btn-danger animate-pulse' : 'btn-secondary text-error'}`}
+            disabled={isDeleting}
             data-testid="event-delete-btn"
           >
-            <Trash2 size={18} /> Löschen
+            <Trash2 size={18} /> {isDeleting ? 'Löscht...' : confirmDelete ? 'Wirklich löschen?' : 'Löschen'}
           </button>
         )}
         <button type="button" onClick={onClose} className="btn btn-secondary flex-1" data-testid="event-cancel-btn">
