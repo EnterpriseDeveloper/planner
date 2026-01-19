@@ -323,6 +323,116 @@ async def delete_participant(participant_id: str):
     return {"message": "Teilnehmer gelöscht"}
 
 # ====================
+# Program/Maßnahmen Routes
+# ====================
+
+@api_router.post("/programs")
+async def create_program(data: ProgramCreate):
+    """Erstellt eine neue Maßnahme und analysiert den Lehrplan mit KI"""
+    
+    program_data = {
+        "id": str(uuid.uuid4()),
+        "name": data.name,
+        "description": data.description,
+        "total_ue": 0,
+        "topics": [],
+        "raw_content": data.content_text,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    
+    # Wenn Inhalt vorhanden, KI analysieren lassen
+    if data.content_text and data.content_text.strip():
+        api_key = os.environ.get('EMERGENT_LLM_KEY')
+        if api_key:
+            try:
+                prompt = f"""Analysiere den folgenden Lehrplan/Maßnahme-Beschreibung und extrahiere die einzelnen Themen/Module.
+
+LEHRPLAN:
+{data.content_text}
+
+Erstelle eine strukturierte Liste der Themen mit empfohlenen Unterrichtseinheiten (UE, 1 UE = 45 Min).
+
+Antworte EXAKT im Format (eine Zeile pro Thema):
+THEMA: [Themenname] | UE: [Anzahl] | BESCHREIBUNG: [Kurze Beschreibung]
+
+Beispiel:
+THEMA: Excel Grundlagen | UE: 4 | BESCHREIBUNG: Einführung in Zellen, Formeln und Formatierung
+THEMA: Excel Fortgeschritten | UE: 6 | BESCHREIBUNG: Pivot-Tabellen und Diagramme
+
+Am Ende gib die Gesamtzahl an:
+GESAMT_UE: [Zahl]
+"""
+                chat = LlmChat(
+                    api_key=api_key,
+                    session_id=f"program-{program_data['id']}",
+                    system_message="Du bist ein Assistent für die Analyse von Lehrplänen."
+                ).with_model("openai", "gpt-5.2")
+                
+                response = await chat.send_message(UserMessage(text=prompt))
+                
+                # Parse response
+                topics = []
+                total_ue = 0
+                order = 0
+                
+                for line in response.strip().split('\n'):
+                    if line.startswith('THEMA:'):
+                        try:
+                            parts = line.replace('THEMA:', '').strip().split('|')
+                            title = parts[0].strip()
+                            ue = 1
+                            desc = ""
+                            for part in parts[1:]:
+                                part = part.strip()
+                                if part.startswith('UE:'):
+                                    ue = int(part.replace('UE:', '').strip())
+                                elif part.startswith('BESCHREIBUNG:'):
+                                    desc = part.replace('BESCHREIBUNG:', '').strip()
+                            topics.append({
+                                "title": title,
+                                "description": desc,
+                                "suggested_ue": ue,
+                                "order": order
+                            })
+                            total_ue += ue
+                            order += 1
+                        except Exception as e:
+                            logger.warning(f"Could not parse topic line: {line}, error: {e}")
+                    elif line.startswith('GESAMT_UE:'):
+                        try:
+                            total_ue = int(line.replace('GESAMT_UE:', '').strip())
+                        except:
+                            pass
+                
+                program_data['topics'] = topics
+                program_data['total_ue'] = total_ue
+                
+            except Exception as e:
+                logger.error(f"Error analyzing program: {e}")
+    
+    await db.programs.insert_one(program_data)
+    return program_data
+
+@api_router.get("/programs")
+async def get_programs():
+    programs = await db.programs.find({}, {"_id": 0}).to_list(1000)
+    return programs
+
+@api_router.get("/programs/{program_id}")
+async def get_program(program_id: str):
+    program = await db.programs.find_one({"id": program_id}, {"_id": 0})
+    if not program:
+        raise HTTPException(status_code=404, detail="Maßnahme nicht gefunden")
+    return program
+
+@api_router.delete("/programs/{program_id}")
+async def delete_program(program_id: str):
+    result = await db.programs.delete_one({"id": program_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Maßnahme nicht gefunden")
+    return {"message": "Maßnahme gelöscht"}
+
+# ====================
 # Calendar Routes
 # ====================
 
