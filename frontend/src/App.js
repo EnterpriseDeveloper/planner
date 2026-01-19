@@ -753,12 +753,14 @@ Beispiel:
             <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">
               Vorschläge ({selectedSuggestions.length}/{suggestions.length} ausgewählt)
             </h3>
-            <button 
-              onClick={() => setSelectedSuggestions(selectedSuggestions.length === suggestions.length ? [] : suggestions.map((_, i) => i))}
-              className="text-xs text-primary hover:underline"
-            >
-              {selectedSuggestions.length === suggestions.length ? 'Keine auswählen' : 'Alle auswählen'}
-            </button>
+            <div className="flex gap-2">
+              <button 
+                onClick={() => setSelectedSuggestions(selectedSuggestions.length === suggestions.length ? [] : suggestions.map((_, i) => i))}
+                className="text-xs text-primary hover:underline"
+              >
+                {selectedSuggestions.length === suggestions.length ? 'Keine' : 'Alle'}
+              </button>
+            </div>
           </div>
           <div className="max-h-64 overflow-y-auto space-y-2">
             {suggestions.map((s, i) => {
@@ -785,11 +787,13 @@ Beispiel:
                           {s.topic}
                         </div>
                       )}
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: `${lecturer?.color}20`, color: lecturer?.color }}>
-                          {lecturer?.name}
-                        </span>
-                      </div>
+                      {lecturer && (
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: `${lecturer?.color}20`, color: lecturer?.color }}>
+                            {lecturer?.name}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${selectedSuggestions.includes(i) ? 'bg-primary border-primary text-white' : 'border-border'}`}>
                       {selectedSuggestions.includes(i) && <Check size={14} />}
@@ -799,14 +803,24 @@ Beispiel:
               );
             })}
           </div>
-          <button 
-            onClick={createSelected}
-            className="btn btn-primary w-full mt-4"
-            disabled={selectedSuggestions.length === 0}
-            data-testid="ai-create-events-btn"
-          >
-            <Check size={18} /> {selectedSuggestions.length} Termine erstellen
-          </button>
+          <div className="flex gap-2 mt-4">
+            <button 
+              onClick={getSuggestions}
+              className="btn btn-secondary flex-1"
+              disabled={loading}
+              data-testid="ai-regenerate-btn"
+            >
+              <Sparkles size={18} /> Andere Termine
+            </button>
+            <button 
+              onClick={createSelected}
+              className="btn btn-primary flex-1"
+              disabled={selectedSuggestions.length === 0}
+              data-testid="ai-create-events-btn"
+            >
+              <Check size={18} /> {selectedSuggestions.length} übernehmen
+            </button>
+          </div>
         </div>
       )}
     </Modal>
