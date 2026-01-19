@@ -441,6 +441,29 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
           ))}
         </select>
       </div>
+      {form.topic && (
+        <div className="form-group">
+          <label className="form-label">Thema (KI-generiert)</label>
+          <input
+            type="text"
+            value={form.topic}
+            onChange={e => setForm({ ...form, topic: e.target.value })}
+            className="form-input bg-primary/5 border-primary/20"
+            placeholder="Thema für diesen Termin"
+            data-testid="event-topic-input"
+          />
+        </div>
+      )}
+      <div className="form-group">
+        <label className="form-label">Notizen & Bemerkungen</label>
+        <textarea
+          value={form.notes}
+          onChange={e => setForm({ ...form, notes: e.target.value })}
+          className="form-input min-h-[80px] resize-y"
+          placeholder="Hier können Sie Notizen zum Termin eintragen..."
+          data-testid="event-notes-input"
+        />
+      </div>
       <div className="flex gap-3 pt-4">
         {isExistingEvent && (
           <button 
