@@ -670,23 +670,11 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
               <option value={4}>4 UE (180 Min)</option>
             </select>
           </div>
-          <div className="form-group">
-            <label className="form-label">UE pro Woche</label>
-            <input
-              type="number"
-              value={form.ue_per_week}
-              onChange={e => setForm({ ...form, ue_per_week: parseInt(e.target.value) || 1 })}
-              className="form-input"
-              min={1}
-              max={20}
-              data-testid="ai-ue-week-input"
-            />
-          </div>
         </div>
         
         <div className="grid grid-cols-2 gap-4">
           <div className="form-group">
-            <label className="form-label">Startdatum</label>
+            <label className="form-label">Von Datum</label>
             <input
               type="date"
               value={form.start_date}
@@ -696,31 +684,51 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Wochen</label>
+            <label className="form-label">Bis Datum</label>
             <input
-              type="number"
-              value={form.weeks}
-              onChange={e => setForm({ ...form, weeks: parseInt(e.target.value) || 1 })}
+              type="date"
+              value={form.end_date}
+              onChange={e => setForm({ ...form, end_date: e.target.value })}
               className="form-input"
-              min={1}
-              max={52}
-              data-testid="ai-weeks-input"
+              data-testid="ai-end-date-input"
             />
           </div>
+        </div>
+        
+        <div className="form-group">
+          <label className="form-label">
+            Lehrplan / Maßnahme-Beschreibung <span className="text-muted-foreground text-xs">(optional)</span>
+          </label>
+          <textarea
+            value={form.curriculum_text}
+            onChange={e => setForm({ ...form, curriculum_text: e.target.value })}
+            className="form-input min-h-[120px] resize-y"
+            placeholder="Beschreiben Sie hier den Lehrplan oder die Maßnahme. Die KI wird passende Themen für jeden Termin erstellen.
+
+Beispiel:
+- Woche 1-2: Excel Grundlagen (Zellen, Formeln, Formatierung)
+- Woche 3-4: Excel Fortgeschritten (Pivot-Tabellen, Diagramme)
+- Woche 5-6: Word Grundlagen (Textformatierung, Vorlagen)
+..."
+            data-testid="ai-curriculum-input"
+          />
+          <p className="text-xs text-muted-foreground mt-1">
+            Die KI analysiert den Lehrplan und erstellt Termine mit passenden Themen.
+          </p>
         </div>
         
         <div className="bg-accent/50 rounded-lg p-3 text-sm">
           <div className="flex justify-between">
             <span className="text-muted-foreground">Zeitraum:</span>
-            <span className="font-medium">{form.weeks} Wochen</span>
-          </div>
-          <div className="flex justify-between mt-1">
-            <span className="text-muted-foreground">Gesamt UE:</span>
-            <span className="font-medium">{form.ue_per_week * form.weeks} UE ({(form.ue_per_week * form.weeks * UE_MINUTES / 60).toFixed(1)} Std)</span>
+            <span className="font-medium">{getDateRangeInfo().weeks} Wochen ({getDateRangeInfo().days} Tage)</span>
           </div>
           <div className="flex justify-between mt-1">
             <span className="text-muted-foreground">Ca. Termine:</span>
-            <span className="font-medium">{Math.ceil((form.ue_per_week * form.weeks) / form.ue_per_session)}</span>
+            <span className="font-medium">{calculateSessions()} Termine</span>
+          </div>
+          <div className="flex justify-between mt-1">
+            <span className="text-muted-foreground">Gesamt UE:</span>
+            <span className="font-medium">{calculateSessions() * form.ue_per_session} UE ({(calculateSessions() * form.ue_per_session * UE_MINUTES / 60).toFixed(1)} Std)</span>
           </div>
         </div>
         
