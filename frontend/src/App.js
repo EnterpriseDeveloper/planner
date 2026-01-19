@@ -492,20 +492,22 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   const [form, setForm] = useState({
     participant_id: '',
     lecturer_ids: [], // Multiple lecturers
-    ue_per_week: 2,   // UE per week
     ue_per_session: 1, // UE per session (1 UE = 45 min)
-    weeks: 8,         // Duration in weeks
-    start_date: new Date().toISOString().split('T')[0]
+    start_date: new Date().toISOString().split('T')[0],
+    end_date: new Date(Date.now() + 60*24*60*60*1000).toISOString().split('T')[0], // +60 days
+    curriculum_text: '' // Lehrplan/Beschreibung Freitext
   });
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   
-  // Calculate end date based on weeks
-  const getEndDate = () => {
+  // Calculate number of sessions based on date range and UE
+  const calculateSessions = () => {
     const start = new Date(form.start_date);
-    start.setDate(start.getDate() + (form.weeks * 7));
-    return start.toISOString().split('T')[0];
+    const end = new Date(form.end_date);
+    const weeks = Math.ceil((end - start) / (7 * 24 * 60 * 60 * 1000));
+    // Assume 2 sessions per week as default
+    return Math.max(1, weeks * 2);
   };
   
   // Toggle lecturer selection
@@ -523,8 +525,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
     setSuggestions([]);
     
     try {
-      // Calculate total sessions needed
-      const totalSessions = form.ue_per_week * form.weeks;
+      const totalSessions = calculateSessions();
       const durationMinutes = form.ue_per_session * UE_MINUTES;
       
       // Get suggestions for each lecturer
@@ -536,7 +537,8 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
           duration_minutes: durationMinutes,
           sessions_count: Math.ceil(totalSessions / form.lecturer_ids.length),
           start_date: form.start_date,
-          end_date: getEndDate()
+          end_date: form.end_date,
+          curriculum_text: form.curriculum_text || null
         });
         if (res.data.suggestions) {
           allSuggestions.push(...res.data.suggestions);
