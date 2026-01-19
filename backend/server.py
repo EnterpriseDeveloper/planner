@@ -136,7 +136,7 @@ class CalendarCreate(BaseModel):
 
 class AIScheduleRequest(BaseModel):
     participant_id: str
-    lecturer_id: str
+    lecturer_id: Optional[str] = None  # Optional - for internal appointments
     duration_minutes: int = 60
     sessions_count: int = 1
     start_date: str  # ISO date "2024-01-15"
@@ -147,7 +147,7 @@ class AIScheduleSuggestion(BaseModel):
     date: str
     start_time: str
     end_time: str
-    lecturer_id: str
+    lecturer_id: Optional[str] = None  # Optional
     participant_id: str
     reason: str
     topic: Optional[str] = None  # Thema für diesen Termin
