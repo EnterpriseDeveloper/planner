@@ -766,19 +766,27 @@ Beispiel:
                   data-testid={`ai-suggestion-${i}`}
                 >
                   <div className="flex justify-between items-start">
-                    <div>
-                      <div className="font-medium">
-                        {new Date(s.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">
+                          {new Date(s.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {s.start_time} - {s.end_time}
+                        </span>
                       </div>
-                      <div className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
-                        <Clock size={14} />
-                        {s.start_time} - {s.end_time}
+                      {s.topic && (
+                        <div className="mt-1 text-sm font-medium text-primary">
+                          {s.topic}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2 mt-1">
                         <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: `${lecturer?.color}20`, color: lecturer?.color }}>
                           {lecturer?.name}
                         </span>
                       </div>
                     </div>
-                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${selectedSuggestions.includes(i) ? 'bg-primary border-primary text-white' : 'border-border'}`}>
+                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${selectedSuggestions.includes(i) ? 'bg-primary border-primary text-white' : 'border-border'}`}>
                       {selectedSuggestions.includes(i) && <Check size={14} />}
                     </div>
                   </div>
