@@ -95,6 +95,32 @@ class ParticipantCreate(BaseModel):
     program_end: Optional[str] = None
     notes: Optional[str] = None
 
+# ====================
+# Maßnahmen (Programs/Curricula)
+# ====================
+
+class ProgramTopic(BaseModel):
+    """Ein Thema/Modul innerhalb einer Maßnahme"""
+    title: str
+    description: Optional[str] = None
+    suggested_ue: int = 1  # Empfohlene UE für dieses Thema
+    order: int = 0
+
+class Program(BaseModel):
+    """Eine Maßnahme/Lehrplan"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    description: Optional[str] = None
+    total_ue: int = 0  # Gesamte UE der Maßnahme
+    topics: List[ProgramTopic] = []  # Themen/Module
+    raw_content: Optional[str] = None  # Original-Text/Lehrplan
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class ProgramCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+    content_text: Optional[str] = None  # Text zum Analysieren
+
 class Event(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     title: str
