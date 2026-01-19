@@ -16,7 +16,10 @@ import {
   Clock,
   Filter,
   Eye,
-  EyeOff
+  EyeOff,
+  Download,
+  FileText,
+  FileSpreadsheet
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
