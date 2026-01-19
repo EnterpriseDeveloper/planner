@@ -785,14 +785,59 @@ async def get_ai_schedule_suggestions(request: AIScheduleRequest):
     # Lecturer info for prompt
     lecturer_info = f"Dozent: {lecturer['name']}" if lecturer else "Kein Dozent (interner Termin)"
     
-    # Build prompt based on whether curriculum is provided
-    if request.curriculum_text and request.curriculum_text.strip():
+    # UE per session
+    ue_per_session = request.duration_minutes // 45
+    
+    # Build prompt based on program or curriculum
+    if program and program.get('topics'):
+        # Maßnahme mit Themen vorhanden
+        topics_text = "\n".join([
+            f"- {t['title']} ({t['suggested_ue']} UE): {t.get('description', '')}"
+            for t in program['topics']
+        ])
+        program_total_ue = program.get('total_ue', sum([t['suggested_ue'] for t in program['topics']]))
+        approved_ue = request.approved_ue or program_total_ue
+        
+        # Berechne Anpassungsfaktor
+        if program_total_ue > 0:
+            adjustment_factor = approved_ue / program_total_ue
+        else:
+            adjustment_factor = 1.0
+        
+        prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers (Einzelcoaching).
+
+Teilnehmer: {participant['name']}
+{lecturer_info}
+Dauer pro Termin: {request.duration_minutes} Minuten (= {ue_per_session} UE)
+
+MASSNAHME: {program['name']}
+Themen der Maßnahme (Original {program_total_ue} UE):
+{topics_text}
+
+GENEHMIGTE UE: {approved_ue} UE (Anpassungsfaktor: {adjustment_factor:.2f}x)
+
+Verfügbare Zeitslots:
+{slots_text}
+
+WICHTIGE REGELN:
+1. Verteile die Themen auf die verfügbaren Slots
+2. Passe die Zeit pro Thema entsprechend dem Anpassungsfaktor an ({"mehr" if adjustment_factor > 1 else "weniger"} Zeit pro Thema)
+3. FÜGE KEINE NEUEN THEMEN HINZU - nur die vorhandenen Themen verteilen
+4. Die Gesamtzahl der Termine sollte ca. {approved_ue // ue_per_session} betragen
+
+Antworte EXAKT im Format (eine Zeile pro Termin):
+TERMIN: YYYY-MM-DD, HH:MM-HH:MM | THEMA: [Thema aus der Maßnahme] | UE: {ue_per_session}
+
+Beispiel:
+TERMIN: 2024-01-15, 09:00-10:30 | THEMA: Excel Grundlagen | UE: 2
+"""
+    elif request.curriculum_text and request.curriculum_text.strip():
         prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers (Einzelcoaching).
 
 Teilnehmer: {participant['name']}
 {lecturer_info}
 Anzahl benötigter Termine: {request.sessions_count}
-Dauer pro Termin: {request.duration_minutes} Minuten (= {request.duration_minutes // 45} UE)
+Dauer pro Termin: {request.duration_minutes} Minuten (= {ue_per_session} UE)
 
 LEHRPLAN/MAASSNAHME-BESCHREIBUNG:
 {request.curriculum_text}
@@ -804,14 +849,16 @@ AUFGABE:
 1. Analysiere den Lehrplan und teile ihn in {request.sessions_count} sinnvolle Coaching-Einheiten auf
 2. Wähle die besten Termine aus den verfügbaren Slots
 3. Gib für jeden Termin das passende Thema aus dem Lehrplan an
+4. FÜGE KEINE NEUEN THEMEN HINZU - nur Themen aus dem Lehrplan verwenden
 
 Antworte EXAKT im Format (eine Zeile pro Termin):
-TERMIN: YYYY-MM-DD, HH:MM-HH:MM | THEMA: [Konkretes Thema für diesen Termin] | Begründung
+TERMIN: YYYY-MM-DD, HH:MM-HH:MM | THEMA: [Konkretes Thema für diesen Termin] | UE: {ue_per_session}
 
 Beispiel:
-TERMIN: 2024-01-15, 09:00-10:30 | THEMA: Einführung in Excel Grundlagen | Erste Einheit für Basiswissen
+TERMIN: 2024-01-15, 09:00-10:30 | THEMA: Einführung in Excel Grundlagen | UE: 2
 """
     else:
+        # Keine Maßnahme, keine Themen - nur Zeitplanung
         prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers.
 
 Teilnehmer: {participant['name']}
@@ -822,14 +869,16 @@ Dauer pro Termin: {request.duration_minutes} Minuten
 Verfügbare Zeitslots:
 {slots_text}
 
-Wähle die besten {request.sessions_count} Termine aus und begründe kurz warum. 
+Wähle die besten {request.sessions_count} Termine aus.
 Bevorzuge:
 - Regelmäßige Abstände zwischen Terminen
 - Vormittags-Termine wenn möglich
 - Vermeidung von Terminen direkt hintereinander
 
+WICHTIG: Gib KEINE Themen an, nur Datum und Uhrzeit.
+
 Antworte im Format:
-TERMIN: YYYY-MM-DD, HH:MM-HH:MM | Begründung
+TERMIN: YYYY-MM-DD, HH:MM-HH:MM | [Kurze Begründung]
 """
 
     try:
