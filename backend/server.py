@@ -445,34 +445,112 @@ def get_available_slots(
     
     return slots
 
+def get_available_slots_no_lecturer(
+    participant: dict,
+    existing_events: List[dict],
+    start_date: str,
+    end_date: str,
+    duration_minutes: int
+) -> List[dict]:
+    """Find available slots based only on participant availability"""
+    slots = []
+    
+    start = datetime.fromisoformat(start_date)
+    end = datetime.fromisoformat(end_date)
+    
+    # Default availability: Mon-Fri 9:00-17:00
+    default_avail = {i: {'day_of_week': i, 'start_time': '09:00', 'end_time': '17:00'} for i in range(5)}
+    
+    p_avail_list = participant.get('availabilities', [])
+    p_avail = {a['day_of_week']: a for a in p_avail_list} if p_avail_list else default_avail.copy()
+    
+    # Check program period
+    p_start = participant.get('program_start')
+    p_end = participant.get('program_end')
+    if p_start:
+        p_start_dt = datetime.fromisoformat(p_start)
+        if start < p_start_dt:
+            start = p_start_dt
+    if p_end:
+        p_end_dt = datetime.fromisoformat(p_end)
+        if end > p_end_dt:
+            end = p_end_dt
+    
+    booked = set()
+    for e in existing_events:
+        booked.add((e['date'], e['start_time']))
+    
+    current = start
+    while current <= end:
+        dow = current.weekday()
+        
+        if dow in p_avail:
+            p_slot = p_avail[dow]
+            
+            os_h, os_m = map(int, p_slot['start_time'].split(':'))
+            oe_h, oe_m = map(int, p_slot['end_time'].split(':'))
+            
+            slot_start = os_h * 60 + os_m
+            slot_end = oe_h * 60 - duration_minutes
+            
+            while slot_start <= slot_end:
+                start_time = f"{slot_start // 60:02d}:{slot_start % 60:02d}"
+                end_time_mins = slot_start + duration_minutes
+                end_time = f"{end_time_mins // 60:02d}:{end_time_mins % 60:02d}"
+                date_str = current.strftime('%Y-%m-%d')
+                
+                if (date_str, start_time) not in booked:
+                    slots.append({
+                        'date': date_str,
+                        'start_time': start_time,
+                        'end_time': end_time
+                    })
+                
+                slot_start += 60
+        
+        current += timedelta(days=1)
+    
+    return slots
+
 @api_router.post("/ai/schedule-suggestions")
 async def get_ai_schedule_suggestions(request: AIScheduleRequest):
     """Use AI to suggest optimal scheduling based on availabilities"""
     
-    # Get participant and lecturer
+    # Get participant
     participant = await db.participants.find_one({"id": request.participant_id}, {"_id": 0})
     if not participant:
         raise HTTPException(status_code=404, detail="Teilnehmer nicht gefunden")
     
-    lecturer = await db.lecturers.find_one({"id": request.lecturer_id}, {"_id": 0})
-    if not lecturer:
-        raise HTTPException(status_code=404, detail="Dozent nicht gefunden")
+    # Get lecturer (optional)
+    lecturer = None
+    if request.lecturer_id:
+        lecturer = await db.lecturers.find_one({"id": request.lecturer_id}, {"_id": 0})
+        if not lecturer:
+            raise HTTPException(status_code=404, detail="Dozent nicht gefunden")
     
-    # Get existing events for both
+    # Get existing events
+    query_conditions = [{"participant_id": request.participant_id}]
+    if request.lecturer_id:
+        query_conditions.append({"lecturer_id": request.lecturer_id})
+    
     existing_events = await db.events.find({
-        "$or": [
-            {"participant_id": request.participant_id},
-            {"lecturer_id": request.lecturer_id}
-        ],
+        "$or": query_conditions,
         "date": {"$gte": request.start_date, "$lte": request.end_date}
     }, {"_id": 0}).to_list(10000)
     
     # Calculate available slots
-    available_slots = get_available_slots(
-        participant, lecturer, existing_events,
-        request.start_date, request.end_date,
-        request.duration_minutes
-    )
+    if lecturer:
+        available_slots = get_available_slots(
+            participant, lecturer, existing_events,
+            request.start_date, request.end_date,
+            request.duration_minutes
+        )
+    else:
+        available_slots = get_available_slots_no_lecturer(
+            participant, existing_events,
+            request.start_date, request.end_date,
+            request.duration_minutes
+        )
     
     if not available_slots:
         return {"suggestions": [], "message": "Keine verfügbaren Zeitslots gefunden"}
