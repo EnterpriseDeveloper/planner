@@ -584,6 +584,311 @@ async def bulk_create_events(suggestions: List[EventCreate]):
         created_events.append(event)
     return {"created": len(created_events), "events": created_events}
 
+# ====================
+# Export Routes
+# ====================
+
+DAYS_DE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
+MONTHS_DE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember']
+
+def format_date_german(date_str: str) -> str:
+    """Format date string to German format"""
+    try:
+        dt = datetime.fromisoformat(date_str)
+        return f"{DAYS_DE[dt.weekday()]}, {dt.day}. {MONTHS_DE[dt.month-1]} {dt.year}"
+    except:
+        return date_str
+
+@api_router.get("/export/pdf")
+async def export_pdf(
+    participant_id: Optional[str] = None,
+    lecturer_id: Optional[str] = None,
+    calendar_id: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    """Export events as PDF"""
+    # Build query
+    query = {}
+    if participant_id:
+        query["participant_id"] = participant_id
+    if lecturer_id:
+        query["lecturer_id"] = lecturer_id
+    if calendar_id:
+        query["calendar_id"] = calendar_id
+    if start_date:
+        query["date"] = {"$gte": start_date}
+    if end_date:
+        if "date" in query:
+            query["date"]["$lte"] = end_date
+        else:
+            query["date"] = {"$lte": end_date}
+    
+    # Get data
+    events = await db.events.find(query, {"_id": 0}).sort("date", 1).to_list(10000)
+    lecturers = await db.lecturers.find({}, {"_id": 0}).to_list(1000)
+    participants = await db.participants.find({}, {"_id": 0}).to_list(1000)
+    
+    # Create lookup dicts
+    lecturer_dict = {l['id']: l['name'] for l in lecturers}
+    participant_dict = {p['id']: p['name'] for p in participants}
+    
+    # Get title based on filter
+    title = "Terminübersicht"
+    subtitle = "Bildungsakademie Kiel"
+    if participant_id and participant_id in participant_dict:
+        title = f"Termine: {participant_dict[participant_id]}"
+    elif lecturer_id and lecturer_id in lecturer_dict:
+        title = f"Termine: {lecturer_dict[lecturer_id]}"
+    
+    # Create PDF
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, 
+        pagesize=A4,
+        rightMargin=20*mm,
+        leftMargin=20*mm,
+        topMargin=20*mm,
+        bottomMargin=20*mm
+    )
+    
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontSize=18,
+        spaceAfter=5*mm,
+        textColor=colors.HexColor('#1C1917')
+    )
+    subtitle_style = ParagraphStyle(
+        'Subtitle',
+        parent=styles['Normal'],
+        fontSize=10,
+        textColor=colors.HexColor('#78716C'),
+        spaceAfter=10*mm
+    )
+    
+    elements = []
+    
+    # Title
+    elements.append(Paragraph(title, title_style))
+    elements.append(Paragraph(subtitle, subtitle_style))
+    
+    # Date range info
+    if start_date or end_date:
+        date_info = f"Zeitraum: {start_date or 'Anfang'} bis {end_date or 'Ende'}"
+        elements.append(Paragraph(date_info, styles['Normal']))
+        elements.append(Spacer(1, 5*mm))
+    
+    # Table data
+    table_data = [['Datum', 'Uhrzeit', 'Titel', 'Dozent', 'Teilnehmer']]
+    
+    for event in events:
+        table_data.append([
+            format_date_german(event['date']),
+            f"{event['start_time']} - {event['end_time']}",
+            event.get('title', 'Coaching'),
+            lecturer_dict.get(event['lecturer_id'], '-'),
+            participant_dict.get(event['participant_id'], '-')
+        ])
+    
+    if len(table_data) == 1:
+        table_data.append(['Keine Termine gefunden', '', '', '', ''])
+    
+    # Create table
+    col_widths = [45*mm, 25*mm, 40*mm, 35*mm, 35*mm]
+    table = Table(table_data, colWidths=col_widths)
+    
+    table.setStyle(TableStyle([
+        # Header
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4F46E5')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTSIZE', (0, 0), (-1, 0), 10),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
+        ('TOPPADDING', (0, 0), (-1, 0), 8),
+        
+        # Body
+        ('FONTSIZE', (0, 1), (-1, -1), 9),
+        ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+        ('BOTTOMPADDING', (0, 1), (-1, -1), 6),
+        ('TOPPADDING', (0, 1), (-1, -1), 6),
+        
+        # Alternating rows
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F5F5F4')]),
+        
+        # Grid
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E7E5E4')),
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+    ]))
+    
+    elements.append(table)
+    
+    # Footer with date
+    elements.append(Spacer(1, 10*mm))
+    footer_text = f"Erstellt am {datetime.now().strftime('%d.%m.%Y um %H:%M Uhr')} | {len(events)} Termine"
+    elements.append(Paragraph(footer_text, subtitle_style))
+    
+    doc.build(elements)
+    buffer.seek(0)
+    
+    filename = f"termine_{datetime.now().strftime('%Y%m%d')}.pdf"
+    
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+@api_router.get("/export/excel")
+async def export_excel(
+    participant_id: Optional[str] = None,
+    lecturer_id: Optional[str] = None,
+    calendar_id: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None
+):
+    """Export events as Excel"""
+    # Build query
+    query = {}
+    if participant_id:
+        query["participant_id"] = participant_id
+    if lecturer_id:
+        query["lecturer_id"] = lecturer_id
+    if calendar_id:
+        query["calendar_id"] = calendar_id
+    if start_date:
+        query["date"] = {"$gte": start_date}
+    if end_date:
+        if "date" in query:
+            query["date"]["$lte"] = end_date
+        else:
+            query["date"] = {"$lte": end_date}
+    
+    # Get data
+    events = await db.events.find(query, {"_id": 0}).sort("date", 1).to_list(10000)
+    lecturers = await db.lecturers.find({}, {"_id": 0}).to_list(1000)
+    participants = await db.participants.find({}, {"_id": 0}).to_list(1000)
+    
+    # Create lookup dicts
+    lecturer_dict = {l['id']: l['name'] for l in lecturers}
+    participant_dict = {p['id']: p['name'] for p in participants}
+    
+    # Create workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Termine"
+    
+    # Styles
+    header_font = Font(bold=True, color="FFFFFF", size=11)
+    header_fill = PatternFill(start_color="4F46E5", end_color="4F46E5", fill_type="solid")
+    header_alignment = Alignment(horizontal="center", vertical="center")
+    
+    cell_font = Font(size=10)
+    cell_alignment = Alignment(horizontal="left", vertical="center")
+    
+    thin_border = Border(
+        left=Side(style='thin', color='E7E5E4'),
+        right=Side(style='thin', color='E7E5E4'),
+        top=Side(style='thin', color='E7E5E4'),
+        bottom=Side(style='thin', color='E7E5E4')
+    )
+    
+    # Headers
+    headers = ['Datum', 'Wochentag', 'Von', 'Bis', 'Dauer (Min)', 'Titel', 'Dozent', 'Teilnehmer']
+    for col, header in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col, value=header)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+        cell.border = thin_border
+    
+    # Data
+    for row, event in enumerate(events, 2):
+        try:
+            dt = datetime.fromisoformat(event['date'])
+            weekday = DAYS_DE[dt.weekday()]
+            date_formatted = dt.strftime('%d.%m.%Y')
+        except:
+            weekday = '-'
+            date_formatted = event['date']
+        
+        # Calculate duration
+        try:
+            start_parts = event['start_time'].split(':')
+            end_parts = event['end_time'].split(':')
+            start_mins = int(start_parts[0]) * 60 + int(start_parts[1])
+            end_mins = int(end_parts[0]) * 60 + int(end_parts[1])
+            duration = end_mins - start_mins
+        except:
+            duration = 0
+        
+        row_data = [
+            date_formatted,
+            weekday,
+            event['start_time'],
+            event['end_time'],
+            duration,
+            event.get('title', 'Coaching'),
+            lecturer_dict.get(event['lecturer_id'], '-'),
+            participant_dict.get(event['participant_id'], '-')
+        ]
+        
+        for col, value in enumerate(row_data, 1):
+            cell = ws.cell(row=row, column=col, value=value)
+            cell.font = cell_font
+            cell.alignment = cell_alignment
+            cell.border = thin_border
+            
+            # Alternating row colors
+            if row % 2 == 0:
+                cell.fill = PatternFill(start_color="F5F5F4", end_color="F5F5F4", fill_type="solid")
+    
+    # Column widths
+    ws.column_dimensions['A'].width = 12
+    ws.column_dimensions['B'].width = 12
+    ws.column_dimensions['C'].width = 8
+    ws.column_dimensions['D'].width = 8
+    ws.column_dimensions['E'].width = 12
+    ws.column_dimensions['F'].width = 20
+    ws.column_dimensions['G'].width = 18
+    ws.column_dimensions['H'].width = 18
+    
+    # Summary sheet
+    ws_summary = wb.create_sheet("Zusammenfassung")
+    ws_summary['A1'] = "Bildungsakademie Kiel - Terminübersicht"
+    ws_summary['A1'].font = Font(bold=True, size=14)
+    
+    ws_summary['A3'] = "Erstellt am:"
+    ws_summary['B3'] = datetime.now().strftime('%d.%m.%Y %H:%M')
+    ws_summary['A4'] = "Anzahl Termine:"
+    ws_summary['B4'] = len(events)
+    
+    # Calculate total UE (assuming 45 min = 1 UE)
+    total_minutes = sum([
+        (int(e['end_time'].split(':')[0]) * 60 + int(e['end_time'].split(':')[1])) -
+        (int(e['start_time'].split(':')[0]) * 60 + int(e['start_time'].split(':')[1]))
+        for e in events if 'start_time' in e and 'end_time' in e
+    ])
+    total_ue = total_minutes / 45
+    
+    ws_summary['A5'] = "Gesamt UE:"
+    ws_summary['B5'] = f"{total_ue:.1f} UE ({total_minutes} Min)"
+    
+    # Save to buffer
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    
+    filename = f"termine_{datetime.now().strftime('%Y%m%d')}.xlsx"
+    
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
 # Include the router in the main app
 app.include_router(api_router)
 
