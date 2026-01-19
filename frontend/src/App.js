@@ -22,10 +22,16 @@ import {
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
+// Logo URL
+const LOGO_URL = "https://customer-assets.emergentagent.com/job_deutsch-coach-5/artifacts/j2lnfdcn_logo%20NN.JPG";
+
 // Days of week in German
 const DAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const DAYS_FULL_DE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 const MONTHS_DE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+// 1 UE (Unterrichtseinheit) = 45 Minuten
+const UE_MINUTES = 45;
 
 // Color options
 const COLORS = [
@@ -778,12 +784,16 @@ const Sidebar = ({
   
   return (
     <div className="sidebar h-screen overflow-y-auto">
-      <div className="p-6 border-b border-border">
-        <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-2">
-          <CalendarIcon className="text-primary" size={28} />
-          Clarity Canvas
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">Bildungsträger Kalender</p>
+      <div className="p-4 border-b border-border">
+        <div className="flex items-center gap-3">
+          <img src={LOGO_URL} alt="BAK Logo" className="w-14 h-14 object-contain" />
+          <div>
+            <h1 className="text-lg font-heading font-bold text-foreground">
+              Bildungsakademie Kiel
+            </h1>
+            <p className="text-xs text-muted-foreground">Terminkalender</p>
+          </div>
+        </div>
       </div>
       
       <div className="p-4">
