@@ -601,7 +601,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   };
   
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="KI-Terminvorschläge">
+    <Modal isOpen={isOpen} onClose={handleClose} title="KI-Terminvorschläge">
       <div className="ai-glow rounded-lg p-4 mb-6">
         <div className="flex items-center gap-2 text-primary mb-2">
           <Sparkles size={20} />
