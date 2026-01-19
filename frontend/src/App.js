@@ -499,6 +499,13 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   const [loading, setLoading] = useState(false);
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   
+  // Reset suggestions when modal closes
+  const handleClose = () => {
+    setSuggestions([]);
+    setSelectedSuggestions([]);
+    onClose();
+  };
+  
   // Calculate number of sessions based on date range and UE
   const calculateSessions = () => {
     const start = new Date(form.start_date);
