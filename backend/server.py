@@ -92,6 +92,8 @@ class Event(BaseModel):
     lecturer_id: str
     participant_id: str
     calendar_id: Optional[str] = None  # Optional: belongs to a specific calendar
+    notes: Optional[str] = None  # Notizen/Bemerkungen
+    topic: Optional[str] = None  # Thema (von KI generiert)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class EventCreate(BaseModel):
@@ -102,12 +104,16 @@ class EventCreate(BaseModel):
     lecturer_id: str
     participant_id: str
     calendar_id: Optional[str] = None
+    notes: Optional[str] = None
+    topic: Optional[str] = None
 
 class EventUpdate(BaseModel):
     title: Optional[str] = None
     date: Optional[str] = None
     start_time: Optional[str] = None
     end_time: Optional[str] = None
+    notes: Optional[str] = None
+    topic: Optional[str] = None
     lecturer_id: Optional[str] = None
     participant_id: Optional[str] = None
 
