@@ -326,7 +326,9 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
     end_time: event?.end_time || '10:00',
     lecturer_id: event?.lecturer_id || lecturers[0]?.id || '',
     participant_id: event?.participant_id || participants[0]?.id || '',
-    calendar_id: event?.calendar_id || ''
+    calendar_id: event?.calendar_id || '',
+    notes: event?.notes || '',
+    topic: event?.topic || ''
   });
   
   const handleSubmit = async (e) => {
