@@ -629,9 +629,26 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
         </div>
         
         <div className="form-group">
-          <label className="form-label">Dozent(en) auswählen</label>
+          <label className="form-label">Dozent(en) auswählen <span className="text-muted-foreground text-xs">(optional)</span></label>
           <div className="space-y-2 max-h-40 overflow-y-auto border border-border rounded-lg p-2">
-            {lecturers.map(l => (
+            {/* Option for no lecturer */}
+            <label 
+              className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
+                form.no_lecturer ? 'bg-muted border border-muted-foreground/30' : 'hover:bg-accent'
+              }`}
+              data-testid="ai-no-lecturer"
+            >
+              <input
+                type="checkbox"
+                checked={form.no_lecturer || false}
+                onChange={() => setForm({ ...form, no_lecturer: !form.no_lecturer, lecturer_ids: [] })}
+                className="w-4 h-4 text-muted-foreground rounded"
+              />
+              <div className="w-6 h-6 rounded-full bg-muted-foreground/30 flex items-center justify-center text-xs">—</div>
+              <span className="font-medium text-muted-foreground">Kein Dozent (interner Termin)</span>
+            </label>
+            
+            {!form.no_lecturer && lecturers.map(l => (
               <label 
                 key={l.id} 
                 className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
@@ -649,11 +666,11 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
                 <span className="font-medium">{l.name}</span>
               </label>
             ))}
-            {lecturers.length === 0 && (
+            {!form.no_lecturer && lecturers.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-2">Keine Dozenten vorhanden</p>
             )}
           </div>
-          {form.lecturer_ids.length > 0 && (
+          {!form.no_lecturer && form.lecturer_ids.length > 0 && (
             <p className="text-xs text-muted-foreground mt-1">
               {form.lecturer_ids.length} Dozent(en) ausgewählt
             </p>
