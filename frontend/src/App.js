@@ -962,22 +962,29 @@ const Sidebar = ({
               <h4 className="font-medium text-sm text-muted-foreground uppercase tracking-wide mb-2">
                 <Filter size={14} className="inline mr-1" /> Nach Teilnehmer filtern
               </h4>
+              <div 
+                className={`list-item cursor-pointer mb-1 ${activeParticipants.length === 0 ? 'bg-primary/10' : ''}`}
+                onClick={() => setActiveParticipants([])}
+              >
+                <div className="w-3 h-3 rounded-full bg-gradient-to-r from-primary to-participant mr-3" />
+                <span className="flex-1 font-medium">Alle Teilnehmer</span>
+                {activeParticipants.length === 0 && <Check size={16} className="text-primary" />}
+              </div>
               {participants.map(p => (
                 <div 
                   key={p.id}
-                  className="list-item cursor-pointer"
+                  className={`list-item cursor-pointer ${activeParticipants.includes(p.id) ? 'bg-primary/10' : ''}`}
                   onClick={() => toggleParticipantFilter(p.id)}
                   data-testid={`participant-filter-${p.id}`}
                 >
                   <div className="w-3 h-3 rounded-full mr-3" style={{ backgroundColor: p.color }} />
                   <span className="flex-1">{p.name}</span>
-                  {activeParticipants.includes(p.id) ? (
-                    <Eye size={16} className="text-primary" />
-                  ) : (
-                    <EyeOff size={16} className="text-muted-foreground" />
-                  )}
+                  {activeParticipants.includes(p.id) && <Check size={16} className="text-primary" />}
                 </div>
               ))}
+              {participants.length === 0 && (
+                <p className="text-xs text-muted-foreground py-2">Keine Teilnehmer vorhanden</p>
+              )}
             </div>
           </div>
         )}
