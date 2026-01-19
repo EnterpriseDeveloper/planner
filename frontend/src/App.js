@@ -915,20 +915,24 @@ const CalendarView = ({ events, lecturers, participants, calendars, onEventClick
                   {dayEvents.slice(0, 3).map(event => {
                     const lecturer = getLecturerById(event.lecturer_id);
                     const participant = getParticipantById(event.participant_id);
+                    // Use lecturer color, or participant color, or default
+                    const eventColor = lecturer?.color || participant?.color || '#6B7280';
+                    // Display title or participant name or "Interner Termin"
+                    const displayText = event.topic || participant?.name || event.title || 'Interner Termin';
                     return (
                       <div
                         key={event.id}
                         className="event-chip"
                         style={{ 
-                          backgroundColor: `${lecturer?.color || '#4F46E5'}20`,
-                          borderLeft: `3px solid ${lecturer?.color || '#4F46E5'}`
+                          backgroundColor: `${eventColor}20`,
+                          borderLeft: `3px solid ${eventColor}`
                         }}
                         onClick={e => { e.stopPropagation(); onEventClick(event); }}
                         data-testid={`event-chip-${event.id}`}
                       >
                         <span className="font-mono text-xs">{event.start_time}</span>
                         {' '}
-                        <span className="truncate">{participant?.name || 'Teilnehmer'}</span>
+                        <span className="truncate">{displayText}</span>
                       </div>
                     );
                   })}
