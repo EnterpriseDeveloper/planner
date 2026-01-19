@@ -55,33 +55,45 @@ class Availability(BaseModel):
     start_time: str   # "09:00"
     end_time: str     # "13:00"
 
+class Unavailability(BaseModel):
+    """Zeitraum in dem jemand NICHT verfügbar ist"""
+    date: Optional[str] = None  # Spezifisches Datum (optional)
+    day_of_week: Optional[int] = None  # Wochentag 0=Mo, 6=So (optional)
+    start_time: str  # "09:00"
+    end_time: str    # "13:00"
+    reason: Optional[str] = None  # Grund der Abwesenheit
+
 class Lecturer(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     color: str = "#6366F1"
-    availabilities: List[Availability] = []
+    unavailabilities: List[Unavailability] = []  # Zeiten wo NICHT verfügbar
+    notes: Optional[str] = None  # Bemerkungen
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class LecturerCreate(BaseModel):
     name: str
     color: Optional[str] = "#6366F1"
-    availabilities: List[Availability] = []
+    unavailabilities: List[Unavailability] = []
+    notes: Optional[str] = None
 
 class Participant(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
     color: str = "#EC4899"
-    availabilities: List[Availability] = []
+    unavailabilities: List[Unavailability] = []  # Zeiten wo NICHT verfügbar
     program_start: Optional[str] = None  # ISO date string
     program_end: Optional[str] = None    # ISO date string
+    notes: Optional[str] = None  # Bemerkungen zur "Akte"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class ParticipantCreate(BaseModel):
     name: str
     color: Optional[str] = "#EC4899"
-    availabilities: List[Availability] = []
+    unavailabilities: List[Unavailability] = []
     program_start: Optional[str] = None
     program_end: Optional[str] = None
+    notes: Optional[str] = None
 
 class Event(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
