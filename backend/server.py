@@ -139,6 +139,7 @@ class AIScheduleRequest(BaseModel):
     sessions_count: int = 1
     start_date: str  # ISO date "2024-01-15"
     end_date: str    # ISO date "2024-03-15"
+    curriculum_text: Optional[str] = None  # Freitext für Lehrplan/Beschreibung
 
 class AIScheduleSuggestion(BaseModel):
     date: str
@@ -147,6 +148,7 @@ class AIScheduleSuggestion(BaseModel):
     lecturer_id: str
     participant_id: str
     reason: str
+    topic: Optional[str] = None  # Thema für diesen Termin
 
 # ====================
 # Lecturer Routes
