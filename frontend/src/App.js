@@ -569,12 +569,14 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   
   const createSelected = async () => {
     const eventsToCreate = selectedSuggestions.map(i => ({
-      title: `Coaching (${form.ue_per_session} UE)`,
+      title: suggestions[i].topic || `Coaching (${form.ue_per_session} UE)`,
       date: suggestions[i].date,
       start_time: suggestions[i].start_time,
       end_time: suggestions[i].end_time,
       lecturer_id: suggestions[i].lecturer_id,
-      participant_id: suggestions[i].participant_id
+      participant_id: suggestions[i].participant_id,
+      topic: suggestions[i].topic || null,
+      notes: suggestions[i].reason || null
     }));
     await onCreateEvents(eventsToCreate);
     setSuggestions([]);
@@ -584,19 +586,28 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   
   const getLecturerById = (id) => lecturers.find(l => l.id === id);
   
+  // Calculate date range info
+  const getDateRangeInfo = () => {
+    const start = new Date(form.start_date);
+    const end = new Date(form.end_date);
+    const days = Math.ceil((end - start) / (24 * 60 * 60 * 1000));
+    const weeks = Math.ceil(days / 7);
+    return { days, weeks };
+  };
+  
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="KI-Terminvorschläge">
       <div className="ai-glow rounded-lg p-4 mb-6">
         <div className="flex items-center gap-2 text-primary mb-2">
           <Sparkles size={20} />
-          <span className="font-medium">Intelligente Planung</span>
+          <span className="font-medium">Intelligente Planung mit Lehrplan</span>
         </div>
         <p className="text-sm text-muted-foreground">
-          Die KI analysiert die Verfügbarkeiten und schlägt optimale Termine vor.
+          Beschreibe den Lehrplan oder die Maßnahme - die KI erstellt passende Termine mit Themen.
         </p>
       </div>
       
-      <div className="space-y-4 mb-6">
+      <div className="space-y-4 mb-6 max-h-[60vh] overflow-y-auto">
         <div className="form-group">
           <label className="form-label">Teilnehmer</label>
           <select
