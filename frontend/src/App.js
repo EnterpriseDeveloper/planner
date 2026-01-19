@@ -311,19 +311,28 @@ const ParticipantForm = ({ participant, onSave, onClose }) => {
 
 // Event Form
 const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose, onDelete }) => {
-  const [form, setForm] = useState(event || {
-    title: 'Einzelcoaching',
-    date: new Date().toISOString().split('T')[0],
-    start_time: '09:00',
-    end_time: '10:00',
-    lecturer_id: lecturers[0]?.id || '',
-    participant_id: participants[0]?.id || '',
-    calendar_id: ''
+  // Prüfe ob es ein existierendes Event ist (hat eine id)
+  const isExistingEvent = event && event.id;
+  
+  const [form, setForm] = useState({
+    title: event?.title || 'Einzelcoaching',
+    date: event?.date || new Date().toISOString().split('T')[0],
+    start_time: event?.start_time || '09:00',
+    end_time: event?.end_time || '10:00',
+    lecturer_id: event?.lecturer_id || lecturers[0]?.id || '',
+    participant_id: event?.participant_id || participants[0]?.id || '',
+    calendar_id: event?.calendar_id || ''
   });
   
   const handleSubmit = async (e) => {
     e.preventDefault();
     await onSave(form);
+  };
+  
+  const handleDelete = () => {
+    if (isExistingEvent && onDelete) {
+      onDelete(event.id);
+    }
   };
   
   return (
