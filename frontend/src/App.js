@@ -445,23 +445,66 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
 const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreateEvents }) => {
   const [form, setForm] = useState({
     participant_id: '',
-    lecturer_id: '',
-    duration_minutes: 60,
-    sessions_count: 4,
-    start_date: new Date().toISOString().split('T')[0],
-    end_date: new Date(Date.now() + 60*24*60*60*1000).toISOString().split('T')[0]
+    lecturer_ids: [], // Multiple lecturers
+    ue_per_week: 2,   // UE per week
+    ue_per_session: 1, // UE per session (1 UE = 45 min)
+    weeks: 8,         // Duration in weeks
+    start_date: new Date().toISOString().split('T')[0]
   });
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   
+  // Calculate end date based on weeks
+  const getEndDate = () => {
+    const start = new Date(form.start_date);
+    start.setDate(start.getDate() + (form.weeks * 7));
+    return start.toISOString().split('T')[0];
+  };
+  
+  // Toggle lecturer selection
+  const toggleLecturer = (id) => {
+    if (form.lecturer_ids.includes(id)) {
+      setForm({ ...form, lecturer_ids: form.lecturer_ids.filter(l => l !== id) });
+    } else {
+      setForm({ ...form, lecturer_ids: [...form.lecturer_ids, id] });
+    }
+  };
+  
   const getSuggestions = async () => {
-    if (!form.participant_id || !form.lecturer_id) return;
+    if (!form.participant_id || form.lecturer_ids.length === 0) return;
     setLoading(true);
+    setSuggestions([]);
+    
     try {
-      const res = await api.getAISuggestions(form);
-      setSuggestions(res.data.suggestions || []);
-      setSelectedSuggestions(res.data.suggestions?.map((_, i) => i) || []);
+      // Calculate total sessions needed
+      const totalSessions = form.ue_per_week * form.weeks;
+      const durationMinutes = form.ue_per_session * UE_MINUTES;
+      
+      // Get suggestions for each lecturer
+      const allSuggestions = [];
+      for (const lecturerId of form.lecturer_ids) {
+        const res = await api.getAISuggestions({
+          participant_id: form.participant_id,
+          lecturer_id: lecturerId,
+          duration_minutes: durationMinutes,
+          sessions_count: Math.ceil(totalSessions / form.lecturer_ids.length),
+          start_date: form.start_date,
+          end_date: getEndDate()
+        });
+        if (res.data.suggestions) {
+          allSuggestions.push(...res.data.suggestions);
+        }
+      }
+      
+      // Sort by date
+      allSuggestions.sort((a, b) => {
+        if (a.date === b.date) return a.start_time.localeCompare(b.start_time);
+        return a.date.localeCompare(b.date);
+      });
+      
+      setSuggestions(allSuggestions);
+      setSelectedSuggestions(allSuggestions.map((_, i) => i));
     } catch (e) {
       console.error('Error getting suggestions:', e);
     }
@@ -478,7 +521,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   
   const createSelected = async () => {
     const eventsToCreate = selectedSuggestions.map(i => ({
-      title: 'Einzelcoaching',
+      title: `Coaching (${form.ue_per_session} UE)`,
       date: suggestions[i].date,
       start_time: suggestions[i].start_time,
       end_time: suggestions[i].end_time,
@@ -486,8 +529,12 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
       participant_id: suggestions[i].participant_id
     }));
     await onCreateEvents(eventsToCreate);
+    setSuggestions([]);
+    setSelectedSuggestions([]);
     onClose();
   };
+  
+  const getLecturerById = (id) => lecturers.find(l => l.id === id);
   
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="KI-Terminvorschläge">
@@ -502,52 +549,189 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
       </div>
       
       <div className="space-y-4 mb-6">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="form-group">
-            <label className="form-label">Teilnehmer</label>
-            <select
-              value={form.participant_id}
-              onChange={e => setForm({ ...form, participant_id: e.target.value })}
-              className="form-input"
-              data-testid="ai-participant-select"
-            >
-              <option value="">Auswählen...</option>
-              {participants.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Dozent</label>
-            <select
-              value={form.lecturer_id}
-              onChange={e => setForm({ ...form, lecturer_id: e.target.value })}
-              className="form-input"
-              data-testid="ai-lecturer-select"
-            >
-              <option value="">Auswählen...</option>
-              {lecturers.map(l => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </select>
-          </div>
+        <div className="form-group">
+          <label className="form-label">Teilnehmer</label>
+          <select
+            value={form.participant_id}
+            onChange={e => setForm({ ...form, participant_id: e.target.value })}
+            className="form-input"
+            data-testid="ai-participant-select"
+          >
+            <option value="">Auswählen...</option>
+            {participants.map(p => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
         </div>
+        
+        <div className="form-group">
+          <label className="form-label">Dozent(en) auswählen</label>
+          <div className="space-y-2 max-h-40 overflow-y-auto border border-border rounded-lg p-2">
+            {lecturers.map(l => (
+              <label 
+                key={l.id} 
+                className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${
+                  form.lecturer_ids.includes(l.id) ? 'bg-primary/10 border border-primary/30' : 'hover:bg-accent'
+                }`}
+                data-testid={`ai-lecturer-${l.id}`}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.lecturer_ids.includes(l.id)}
+                  onChange={() => toggleLecturer(l.id)}
+                  className="w-4 h-4 text-primary rounded"
+                />
+                <div className="w-6 h-6 rounded-full" style={{ backgroundColor: l.color }} />
+                <span className="font-medium">{l.name}</span>
+              </label>
+            ))}
+            {lecturers.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-2">Keine Dozenten vorhanden</p>
+            )}
+          </div>
+          {form.lecturer_ids.length > 0 && (
+            <p className="text-xs text-muted-foreground mt-1">
+              {form.lecturer_ids.length} Dozent(en) ausgewählt
+            </p>
+          )}
+        </div>
+        
         <div className="grid grid-cols-2 gap-4">
           <div className="form-group">
-            <label className="form-label">Dauer (Minuten)</label>
+            <label className="form-label">UE pro Termin</label>
+            <select
+              value={form.ue_per_session}
+              onChange={e => setForm({ ...form, ue_per_session: parseInt(e.target.value) })}
+              className="form-input"
+              data-testid="ai-ue-session-input"
+            >
+              <option value={1}>1 UE (45 Min)</option>
+              <option value={2}>2 UE (90 Min)</option>
+              <option value={3}>3 UE (135 Min)</option>
+              <option value={4}>4 UE (180 Min)</option>
+            </select>
+          </div>
+          <div className="form-group">
+            <label className="form-label">UE pro Woche</label>
             <input
               type="number"
-              value={form.duration_minutes}
-              onChange={e => setForm({ ...form, duration_minutes: parseInt(e.target.value) })}
+              value={form.ue_per_week}
+              onChange={e => setForm({ ...form, ue_per_week: parseInt(e.target.value) || 1 })}
               className="form-input"
-              min={15}
-              step={15}
-              data-testid="ai-duration-input"
+              min={1}
+              max={20}
+              data-testid="ai-ue-week-input"
+            />
+          </div>
+        </div>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <div className="form-group">
+            <label className="form-label">Startdatum</label>
+            <input
+              type="date"
+              value={form.start_date}
+              onChange={e => setForm({ ...form, start_date: e.target.value })}
+              className="form-input"
+              data-testid="ai-start-date-input"
             />
           </div>
           <div className="form-group">
-            <label className="form-label">Anzahl Termine</label>
+            <label className="form-label">Wochen</label>
             <input
+              type="number"
+              value={form.weeks}
+              onChange={e => setForm({ ...form, weeks: parseInt(e.target.value) || 1 })}
+              className="form-input"
+              min={1}
+              max={52}
+              data-testid="ai-weeks-input"
+            />
+          </div>
+        </div>
+        
+        <div className="bg-accent/50 rounded-lg p-3 text-sm">
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">Zeitraum:</span>
+            <span className="font-medium">{form.weeks} Wochen</span>
+          </div>
+          <div className="flex justify-between mt-1">
+            <span className="text-muted-foreground">Gesamt UE:</span>
+            <span className="font-medium">{form.ue_per_week * form.weeks} UE ({(form.ue_per_week * form.weeks * UE_MINUTES / 60).toFixed(1)} Std)</span>
+          </div>
+          <div className="flex justify-between mt-1">
+            <span className="text-muted-foreground">Ca. Termine:</span>
+            <span className="font-medium">{Math.ceil((form.ue_per_week * form.weeks) / form.ue_per_session)}</span>
+          </div>
+        </div>
+        
+        <button 
+          onClick={getSuggestions} 
+          className="btn btn-primary w-full"
+          disabled={!form.participant_id || form.lecturer_ids.length === 0 || loading}
+          data-testid="ai-generate-btn"
+        >
+          {loading ? 'Analysiere...' : <><Sparkles size={18} /> Vorschläge generieren</>}
+        </button>
+      </div>
+      
+      {suggestions.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex justify-between items-center">
+            <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">
+              Vorschläge ({selectedSuggestions.length}/{suggestions.length} ausgewählt)
+            </h3>
+            <button 
+              onClick={() => setSelectedSuggestions(selectedSuggestions.length === suggestions.length ? [] : suggestions.map((_, i) => i))}
+              className="text-xs text-primary hover:underline"
+            >
+              {selectedSuggestions.length === suggestions.length ? 'Keine auswählen' : 'Alle auswählen'}
+            </button>
+          </div>
+          <div className="max-h-64 overflow-y-auto space-y-2">
+            {suggestions.map((s, i) => {
+              const lecturer = getLecturerById(s.lecturer_id);
+              return (
+                <div 
+                  key={i}
+                  className={`ai-suggestion-card cursor-pointer ${selectedSuggestions.includes(i) ? 'ring-2 ring-primary' : ''}`}
+                  onClick={() => toggleSuggestion(i)}
+                  data-testid={`ai-suggestion-${i}`}
+                >
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="font-medium">
+                        {new Date(s.date).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })}
+                      </div>
+                      <div className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
+                        <Clock size={14} />
+                        {s.start_time} - {s.end_time}
+                        <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: `${lecturer?.color}20`, color: lecturer?.color }}>
+                          {lecturer?.name}
+                        </span>
+                      </div>
+                    </div>
+                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${selectedSuggestions.includes(i) ? 'bg-primary border-primary text-white' : 'border-border'}`}>
+                      {selectedSuggestions.includes(i) && <Check size={14} />}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <button 
+            onClick={createSelected}
+            className="btn btn-primary w-full mt-4"
+            disabled={selectedSuggestions.length === 0}
+            data-testid="ai-create-events-btn"
+          >
+            <Check size={18} /> {selectedSuggestions.length} Termine erstellen
+          </button>
+        </div>
+      )}
+    </Modal>
+  );
+};
               type="number"
               value={form.sessions_count}
               onChange={e => setForm({ ...form, sessions_count: parseInt(e.target.value) })}
