@@ -610,7 +610,7 @@ TERMIN: 2024-01-15, 09:00-10:30 | THEMA: Einführung in Excel Grundlagen | Erste
         prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers.
 
 Teilnehmer: {participant['name']}
-Dozent: {lecturer['name']}
+{lecturer_info}
 Anzahl benötigter Termine: {request.sessions_count}
 Dauer pro Termin: {request.duration_minutes} Minuten
 
