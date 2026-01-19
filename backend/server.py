@@ -180,6 +180,8 @@ class AIScheduleRequest(BaseModel):
     start_date: str  # ISO date "2024-01-15"
     end_date: str    # ISO date "2024-03-15"
     curriculum_text: Optional[str] = None  # Freitext für Lehrplan/Beschreibung
+    program_id: Optional[str] = None  # Maßnahme-ID für strukturierte Planung
+    approved_ue: Optional[int] = None  # Genehmigte UEs für diesen Zeitraum
 
 class AIScheduleSuggestion(BaseModel):
     date: str
@@ -189,6 +191,7 @@ class AIScheduleSuggestion(BaseModel):
     participant_id: str
     reason: str
     topic: Optional[str] = None  # Thema für diesen Termin
+    ue_count: Optional[int] = None  # UE für diesen Termin
 
 # ====================
 # Lecturer Routes
@@ -197,6 +200,7 @@ class AIScheduleSuggestion(BaseModel):
 @api_router.get("/")
 async def root():
     return {"message": "Kalender API läuft"}
+
 
 @api_router.post("/lecturers", response_model=Lecturer)
 async def create_lecturer(data: LecturerCreate):
