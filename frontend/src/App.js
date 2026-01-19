@@ -776,7 +776,7 @@ Beispiel:
         <button 
           onClick={getSuggestions} 
           className="btn btn-primary w-full"
-          disabled={!form.participant_id || form.lecturer_ids.length === 0 || loading}
+          disabled={!form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0) || loading}
           data-testid="ai-generate-btn"
         >
           {loading ? 'Analysiere...' : <><Sparkles size={18} /> Vorschläge generieren</>}
