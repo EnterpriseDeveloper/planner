@@ -89,8 +89,8 @@ class Event(BaseModel):
     date: str  # ISO date string "2024-01-15"
     start_time: str  # "09:00"
     end_time: str    # "10:00"
-    lecturer_id: str
-    participant_id: str
+    lecturer_id: Optional[str] = None  # Optional for internal calendar
+    participant_id: Optional[str] = None  # Optional for internal calendar
     calendar_id: Optional[str] = None  # Optional: belongs to a specific calendar
     notes: Optional[str] = None  # Notizen/Bemerkungen
     topic: Optional[str] = None  # Thema (von KI generiert)
@@ -101,8 +101,8 @@ class EventCreate(BaseModel):
     date: str
     start_time: str
     end_time: str
-    lecturer_id: str
-    participant_id: str
+    lecturer_id: Optional[str] = None  # Optional for internal calendar
+    participant_id: Optional[str] = None  # Optional for internal calendar
     calendar_id: Optional[str] = None
     notes: Optional[str] = None
     topic: Optional[str] = None
@@ -112,6 +112,8 @@ class EventUpdate(BaseModel):
     date: Optional[str] = None
     start_time: Optional[str] = None
     end_time: Optional[str] = None
+    lecturer_id: Optional[str] = None
+    participant_id: Optional[str] = None
     notes: Optional[str] = None
     topic: Optional[str] = None
     lecturer_id: Optional[str] = None
