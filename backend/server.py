@@ -567,7 +567,7 @@ async def get_ai_schedule_suggestions(request: AIScheduleRequest):
                 end_time=slot['end_time'],
                 lecturer_id=request.lecturer_id,
                 participant_id=request.participant_id,
-                reason="Verfügbarer Zeitslot basierend auf gemeinsamer Verfügbarkeit"
+                reason="Verfügbarer Zeitslot basierend auf Verfügbarkeit"
             ))
         return {"suggestions": suggestions}
     
@@ -577,12 +577,15 @@ async def get_ai_schedule_suggestions(request: AIScheduleRequest):
         for s in available_slots[:50]  # Limit for context
     ])
     
+    # Lecturer info for prompt
+    lecturer_info = f"Dozent: {lecturer['name']}" if lecturer else "Kein Dozent (interner Termin)"
+    
     # Build prompt based on whether curriculum is provided
     if request.curriculum_text and request.curriculum_text.strip():
         prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers (Einzelcoaching).
 
 Teilnehmer: {participant['name']}
-Dozent: {lecturer['name']}
+{lecturer_info}
 Anzahl benötigter Termine: {request.sessions_count}
 Dauer pro Termin: {request.duration_minutes} Minuten (= {request.duration_minutes // 45} UE)
 
