@@ -497,7 +497,34 @@ async def get_ai_schedule_suggestions(request: AIScheduleRequest):
         for s in available_slots[:50]  # Limit for context
     ])
     
-    prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers.
+    # Build prompt based on whether curriculum is provided
+    if request.curriculum_text and request.curriculum_text.strip():
+        prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers (Einzelcoaching).
+
+Teilnehmer: {participant['name']}
+Dozent: {lecturer['name']}
+Anzahl benötigter Termine: {request.sessions_count}
+Dauer pro Termin: {request.duration_minutes} Minuten (= {request.duration_minutes // 45} UE)
+
+LEHRPLAN/MAASSNAHME-BESCHREIBUNG:
+{request.curriculum_text}
+
+Verfügbare Zeitslots:
+{slots_text}
+
+AUFGABE:
+1. Analysiere den Lehrplan und teile ihn in {request.sessions_count} sinnvolle Coaching-Einheiten auf
+2. Wähle die besten Termine aus den verfügbaren Slots
+3. Gib für jeden Termin das passende Thema aus dem Lehrplan an
+
+Antworte EXAKT im Format (eine Zeile pro Termin):
+TERMIN: YYYY-MM-DD, HH:MM-HH:MM | THEMA: [Konkretes Thema für diesen Termin] | Begründung
+
+Beispiel:
+TERMIN: 2024-01-15, 09:00-10:30 | THEMA: Einführung in Excel Grundlagen | Erste Einheit für Basiswissen
+"""
+    else:
+        prompt = f"""Du bist ein Assistent für die Terminplanung eines Bildungsträgers.
 
 Teilnehmer: {participant['name']}
 Dozent: {lecturer['name']}
@@ -521,7 +548,7 @@ TERMIN: YYYY-MM-DD, HH:MM-HH:MM | Begründung
         chat = LlmChat(
             api_key=api_key,
             session_id=f"schedule-{uuid.uuid4()}",
-            system_message="Du bist ein hilfreicher Terminplanungs-Assistent."
+            system_message="Du bist ein hilfreicher Terminplanungs-Assistent für Bildungsträger."
         ).with_model("openai", "gpt-5.2")
         
         response = await chat.send_message(UserMessage(text=prompt))
@@ -534,7 +561,16 @@ TERMIN: YYYY-MM-DD, HH:MM-HH:MM | Begründung
                 try:
                     parts = line.replace('TERMIN:', '').strip().split('|')
                     date_time = parts[0].strip()
-                    reason = parts[1].strip() if len(parts) > 1 else "KI-Empfehlung"
+                    
+                    # Extract topic if present
+                    topic = None
+                    reason = "KI-Empfehlung"
+                    for part in parts[1:]:
+                        part = part.strip()
+                        if part.startswith('THEMA:'):
+                            topic = part.replace('THEMA:', '').strip()
+                        else:
+                            reason = part
                     
                     date_str = date_time.split(',')[0].strip()
                     time_range = date_time.split(',')[1].strip()
@@ -547,7 +583,8 @@ TERMIN: YYYY-MM-DD, HH:MM-HH:MM | Begründung
                         end_time=end_time,
                         lecturer_id=request.lecturer_id,
                         participant_id=request.participant_id,
-                        reason=reason
+                        reason=reason,
+                        topic=topic
                     ))
                 except Exception as e:
                     logger.warning(f"Could not parse AI suggestion line: {line}, error: {e}")
