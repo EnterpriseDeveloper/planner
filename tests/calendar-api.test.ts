@@ -97,6 +97,7 @@ test("calendar CRUD, conflicts, history, suggestions and exports", {
 
     const pdf = await request("export/pdf?" + dateQuery);
     assert.equal(pdf.status, 200);
+    assert.match(pdf.headers.get("content-disposition") ?? "", /^attachment; filename="termine_\d{8}\.pdf"$/);
     const pdfData = await pdf.arrayBuffer();
     await pdfHasText(pdfData, "Termine: Test-Teilnehmer");
     await pdfHasText(pdfData, "Zeitraum: 2030-12-02 bis Ende");
