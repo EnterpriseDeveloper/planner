@@ -15,12 +15,9 @@ import {
   Edit,
   X,
   Check,
-  Clock,
-  Filter,
   Download,
   FileText,
   FileSpreadsheet,
-  Upload,
   User,
   CalendarDays,
   LayoutGrid,
@@ -77,7 +74,6 @@ const api = {
 
   getCalendars: () => axios.get(`${API}/calendars`),
   createCalendar: (data) => axios.post(`${API}/calendars`, data),
-  deleteCalendar: (id) => axios.delete(`${API}/calendars/${id}`),
 
   getEvents: (params) => axios.get(`${API}/events`, { params }),
   createEvent: (data) => axios.post(`${API}/events`, data),
@@ -510,7 +506,7 @@ const ParticipantDetailView = ({ participant, onClose }) => {
 };
 
 // Event Form
-const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose, onDelete }) => {
+const EventForm = ({ event, lecturers, participants, onSave, onClose, onDelete }) => {
   const isExistingEvent = event && event.id;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -1027,7 +1023,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
 };
 
 // Month Calendar View
-const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDateClick, currentDate, setCurrentDate }) => {
+const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDateClick, currentDate }) => {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
@@ -1666,7 +1662,6 @@ function App() {
               onEventClick={(e) => setEventModal({ open: true, data: e })}
               onDateClick={handleDateClick}
               currentDate={currentDate}
-              setCurrentDate={setCurrentDate}
             />
           )}
           {viewMode === 'week' && (
@@ -1715,7 +1710,6 @@ function App() {
           event={eventModal.data}
           lecturers={lecturers}
           participants={participants}
-          calendars={calendars}
           onSave={handleSaveEvent}
           onClose={() => setEventModal({ open: false, data: null })}
           onDelete={handleDeleteEvent}
