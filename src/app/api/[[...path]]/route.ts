@@ -1,3 +1,4 @@
+import { getSession, requireTrustedOrigin } from "@/server/auth";
 import { bulkCreate, handleEvents, participantHistory } from "@/server/events";
 import { errorResponse, HttpError, json } from "@/server/http";
 import { handleResource, toggleCalendar } from "@/server/resources";
@@ -9,6 +10,10 @@ export const runtime = "nodejs";
 
 async function handle(request: Request, context: { params: Promise<{ path?: string[] }> }) {
   try {
+    const session = await getSession(request.headers);
+    if (!session) throw new HttpError(401, "Anmeldung erforderlich.");
+    if (request.method !== "GET") requireTrustedOrigin(request);
+
     const { path = [] } = await context.params;
     const [collection, key, action] = path;
 

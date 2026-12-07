@@ -2,15 +2,27 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const baseUrl = process.env.CALENDAR_TEST_URL;
+const email = process.env.CALENDAR_TEST_EMAIL;
+const password = process.env.CALENDAR_TEST_PASSWORD;
 
 test("calendar CRUD, conflicts, history, suggestions and exports", {
-  skip: !baseUrl && "Set CALENDAR_TEST_URL to a running instance backed by a test database",
+  skip: !(baseUrl && email && password) && "Set CALENDAR_TEST_URL and test staff credentials",
 }, async () => {
+  const signIn = await fetch(baseUrl + "/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", origin: baseUrl! },
+    body: JSON.stringify({ email, password }),
+  });
+  assert.equal(signIn.status, 200, await signIn.clone().text());
+  const cookie = signIn.headers.getSetCookie().find((item) => item.includes("session_token="))?.split(";")[0];
+  assert.ok(cookie);
+
   const cleanup: [string, string][] = [];
   async function request(path: string, method = "GET", data?: unknown) {
     return fetch(baseUrl + "/api/" + path, {
       method,
-      ...(data === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
+      headers: { "Content-Type": "application/json", origin: baseUrl!, cookie: cookie! },
+      ...(data === undefined ? {} : { body: JSON.stringify(data) }),
     });
   }
   async function create(path: string, data: unknown) {
@@ -66,5 +78,6 @@ test("calendar CRUD, conflicts, history, suggestions and exports", {
     }
   } finally {
     for (const [path, id] of cleanup) await request(path + "/" + id, "DELETE");
+    await request("auth/sign-out", "POST", {});
   }
 });

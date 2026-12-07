@@ -1,5 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client";
+import { PrismaClient } from "../generated/prisma/client.ts";
 
 const globalForPrisma = globalThis as typeof globalThis & {
   calendarDb?: PrismaClient;

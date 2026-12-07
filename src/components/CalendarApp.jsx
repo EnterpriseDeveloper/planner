@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import axios from "axios";
+import { SignOutButton } from "./SignOutButton";
 import {
   Calendar as CalendarIcon,
   Users,
@@ -1610,7 +1611,8 @@ function App() {
               <button onClick={nextPeriod} className="btn btn-ghost p-2"><ChevronRight size={20} /></button>
               <button onClick={() => setCurrentDate(new Date())} className="btn btn-secondary text-sm">Heute</button>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 justify-end">
+              <SignOutButton />
               {/* View Mode Toggle */}
               <div className="flex bg-accent rounded-lg p-1">
                 <button onClick={() => setViewMode('month')} className={`p-2 rounded ${viewMode === 'month' ? 'bg-surface shadow-sm' : ''}`} title="Monat">
