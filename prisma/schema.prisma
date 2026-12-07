@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Lecturer {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String
+  color            String   @default("#6366F1")
+  unavailabilities Json     @default("[]")
+  notes            String?
+  created_at       DateTime @default(now()) @db.Timestamptz(3)
+  events           Event[]
+
+  @@map("lecturers")
+}
+
+model Participant {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String
+  color            String   @default("#EC4899")
+  unavailabilities Json     @default("[]")
+  program_start    String?
+  program_end      String?
+  notes            String?
+  created_at       DateTime @default(now()) @db.Timestamptz(3)
+  events           Event[]
+  calendars        Calendar[]
+
+  @@map("participants")
+}
+
+model Calendar {
+  id             String      @id @default(uuid()) @db.Uuid
+  name           String
+  description    String?
+  color          String      @default("#4F46E5")
+  is_active      Boolean     @default(true)
+  created_at     DateTime    @default(now()) @db.Timestamptz(3)
+  participant_id String?     @db.Uuid
+  participant    Participant? @relation(fields: [participant_id], references: [id], onDelete: SetNull)
+  events         Event[]
+
+  @@index([participant_id])
+  @@map("calendars")
+}
+
+model Event {
+  id             String       @id @default(uuid()) @db.Uuid
+  title          String
+  date           String       @db.VarChar(10)
+  start_time     String       @db.VarChar(5)
+  end_time       String       @db.VarChar(5)
+  notes          String?
+  topic          String?
+  created_at     DateTime     @default(now()) @db.Timestamptz(3)
+  lecturer_id    String?      @db.Uuid
+  participant_id String?      @db.Uuid
+  calendar_id    String?      @db.Uuid
+  lecturer       Lecturer?    @relation(fields: [lecturer_id], references: [id], onDelete: SetNull)
+  participant    Participant? @relation(fields: [participant_id], references: [id], onDelete: SetNull)
+  calendar       Calendar?    @relation(fields: [calendar_id], references: [id], onDelete: SetNull)
+
+  @@index([date, start_time])
+  @@index([lecturer_id, date])
+  @@index([participant_id, date])
+  @@index([calendar_id, date])
+  @@map("events")
+}
+
+model Program {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  raw_content String?
+  topics      Json     @default("[]")
+  total_ue    Int      @default(0)
+  created_at  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("programs")
+}
