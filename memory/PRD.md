@@ -16,28 +16,23 @@ Kalender-App für einen Bildungsträger mit Einzelcoaching. Verwaltung von Teiln
 5. ✅ Dozent auf Termin austauschen
 6. ✅ Mehrere Kalender erstellen
 7. ✅ Filter nach Teilnehmer
-8. ✅ KI-Terminvorschläge (OpenAI GPT-5.2 via Emergent Key)
+8. ✅ KI-Terminvorschläge (OpenAI GPT-5.2)
 9. ✅ Deutsche Sprache
 10. ✅ Helles, professionelles Design
 
-## What's Implemented (December 2025)
-### Backend (FastAPI + MongoDB)
-- CRUD für Dozenten, Teilnehmer, Kalender, Events
-- KI-Terminvorschläge mit GPT-5.2
-- Default-Verfügbarkeiten (Mo-Fr 9-17 Uhr) wenn keine definiert
+## Implementiert
 
-### Frontend (React + Tailwind)
-- Sidebar mit Tabs (Kalender, Dozenten, Teilnehmer)
-- Kalender-Monatsansicht mit Events
-- Modal-Dialoge für alle CRUD-Operationen
-- KI-Vorschläge Modal
-- Filter nach Teilnehmer und Kalender
+- Kalender in Monats-, Wochen- und Tagesansicht mit Terminverwaltung und Teilnehmerfilter.
+- Teilnehmer, Dozenten, Kalender, Maßnahmen und Verfügbarkeiten.
+- Terminvorschläge mit oder ohne OpenAI sowie PDF- und Excel-Export.
+- Anmeldung für Mitarbeiter und serverseitiger Zugriffsschutz.
 
 ## Tech Stack
-- Backend: FastAPI, Motor (MongoDB), emergentintegrations
-- Frontend: React 19, Tailwind CSS, Lucide Icons
-- AI: OpenAI GPT-5.2 via Emergent Universal Key
-- Database: MongoDB
+
+- Next.js App Router, React, Tailwind CSS und Lucide Icons
+- PostgreSQL mit Prisma
+- OpenAI für optionale Terminvorschläge
+- MongoDB-Import für Bestandsdaten
 
 ## Prioritized Backlog
 ### P0 (Critical) - DONE
@@ -46,9 +41,8 @@ Kalender-App für einen Bildungsträger mit Einzelcoaching. Verwaltung von Teiln
 - ✅ KI-Vorschläge
 
 ### P1 (High Priority) - Next Phase
-- Wochen-/Tagesansicht
 - Drag & Drop für Termine
-- Export (PDF/iCal)
+- iCal-Export
 - Wiederkehrende Termine
 
 ### P2 (Medium Priority)
@@ -58,6 +52,5 @@ Kalender-App für einen Bildungsträger mit Einzelcoaching. Verwaltung von Teiln
 - Mobile-optimierte Ansicht
 
 ## Next Tasks
-1. Wochen-/Tagesansicht implementieren
-2. Drag & Drop für Termine
-3. Export-Funktion (iCal für Kalender-Apps)
+1. Drag & Drop für Termine
+2. iCal-Export für Kalender-Apps
