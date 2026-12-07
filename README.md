@@ -56,4 +56,33 @@ Die HTTP-Integrationstests benötigen eine laufende Anwendung mit einer Testdate
 4. Über einen separaten Release-Schritt mit den Verbindungsdaten der Zielumgebung `npm run db:deploy` ausführen und das erste Mitarbeiterkonto mit `npm run auth:create-user` anlegen. Der Vercel-Build erzeugt den Prisma-Client und baut die App. Er führt keine Datenbankmigration aus.
 5. Die Preview prüfen. `/api/health` meldet, ob die App antwortet. Anmeldung, Erstellen eines Testtermins, abrufbarer Export und Abmeldung prüfen zusätzlich den Datenbankzugriff. Erst anschließend die produktive Domain zuweisen. Ein App-Rollback erfolgt über den letzten funktionierenden Vercel-Deploy. Ein Datenbank-Restore ist ein eigener Vorgang und kann neuere Schreibvorgänge verlieren.
 
-Für die Übernahme eines bestehenden Kalenders müssen die MongoDB-Daten vor dem Umschalten separat importiert und geprüft werden.
+## Bestehende Daten aus MongoDB übernehmen
+
+Die fünf Sammlungen mit MongoDB Database Tools exportieren. Die folgenden Befehle erwarten eine geschützte MongoDB-Konfigurationsdatei mit den Zugangsdaten und dem Datenbanknamen in der URI.
+
+```sh
+umask 077
+mkdir -p /path/to/private/calendar-export
+for collection in lecturers participants calendars programs events; do
+  mongoexport --config=/path/to/private/mongoexport.yml \
+    --collection="$collection" --jsonFormat=relaxed \
+    --out="/path/to/private/calendar-export/$collection.json"
+done
+```
+
+Der Import liest NDJSON oder JSON-Arrays und verwendet die fachlichen UUIDs aus `id`. Auch leere Sammlungen benötigen eine Exportdatei. Die Exporte enthalten personenbezogene Daten und gehören außerhalb des Repositories.
+
+```sh
+npm run db:import-mongodb -- /path/to/private/calendar-export --check
+npm run db:deploy
+npm run db:import-mongodb -- /path/to/private/calendar-export --dry-run
+npm run db:import-mongodb -- /path/to/private/calendar-export --apply
+```
+
+`--check` prüft IDs, Referenzen, Zeitfelder und Terminüberschneidungen ohne Datenbank. `--dry-run` prüft zusätzlich die PostgreSQL-Constraints und rollt alle Änderungen zurück. `--apply` schreibt alle fünf Sammlungen in einer Transaktion und gibt die Anzahl je Sammlung aus. Vorhandene Datensätze werden nicht überschrieben; bei doppelten UUIDs oder Konflikten wird der gesamte Import abgebrochen. Die Verbindung richtet sich nach `DATABASE_URL_UNPOOLED` oder `DATABASE_URL`. Der Import verarbeitet den Export im Arbeitsspeicher.
+
+Zuerst mit einer separaten Testdatenbank prüfen. Für den finalen Wechsel MongoDB sichern, Schreibvorgänge pausieren und alle Sammlungen erneut exportieren. Nach dem Import die Anzahlen und Stichproben mit der Quelle vergleichen. Mitarbeiterkonten werden weiterhin separat angelegt.
+
+## Genehmigte Unterrichtseinheiten
+
+Eine UE entspricht 45 Minuten. Die Terminplanung verwendet zuerst die eingegebenen genehmigten UE, danach die Gesamt-UE der gewählten Maßnahme. Die bewilligte Zeit wird auf ganze Termine der gewählten Dauer abgerundet. Bei mehreren Dozenten gilt das Budget für den gesamten Vorschlag. Themen aus einer strukturierten Maßnahme werden proportional zu ihren vorgesehenen UE verteilt.

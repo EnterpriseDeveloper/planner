@@ -84,6 +84,7 @@ const api = {
   updateEvent: (id, data) => axios.put(`${API}/events/${id}`, data),
   deleteEvent: (id) => axios.delete(`${API}/events/${id}`),
 
+  getPrograms: () => axios.get(`${API}/programs`),
   getAISuggestions: (data) => axios.post(`${API}/ai/schedule-suggestions`, data),
   bulkCreateEvents: (data) => axios.post(`${API}/ai/bulk-create-events`, data),
 };
@@ -658,6 +659,8 @@ const EventForm = ({ event, lecturers, participants, calendars, onSave, onClose,
 const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreateEvents }) => {
   const [form, setForm] = useState({
     participant_id: '',
+    program_id: '',
+    approved_ue: '',
     lecturer_ids: [],
     no_lecturer: false,
     ue_per_session: 1,
@@ -670,6 +673,21 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   const [loading, setLoading] = useState(false);
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   const [suggestionError, setSuggestionError] = useState("");
+  const [programs, setPrograms] = useState([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    api.getPrograms()
+      .then(({ data }) => { if (active) setPrograms(data); })
+      .catch((error) => { if (active) setSuggestionError(apiError(error, "Maßnahmen konnten nicht geladen werden.")); });
+    return () => { active = false; };
+  }, [isOpen]);
+
+  const selectedProgram = programs.find((program) => program.id === form.program_id);
+  const approvedUnits = form.approved_ue === "" ? undefined : Number(form.approved_ue);
+  const invalidUnits = approvedUnits !== undefined &&
+    (!Number.isInteger(approvedUnits) || approvedUnits < 1 || approvedUnits > 2500);
 
   const handleClose = () => {
     setSuggestionError("");
@@ -679,6 +697,8 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   };
 
   const calculateSessions = () => {
+    const budget = approvedUnits ?? (selectedProgram?.total_ue || undefined);
+    if (budget !== undefined && !invalidUnits) return Math.floor(budget / form.ue_per_session);
     const start = new Date(form.start_date);
     const end = new Date(form.end_date);
     const weeks = Math.ceil((end - start) / (7 * 24 * 60 * 60 * 1000));
@@ -707,57 +727,25 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   };
 
   const getSuggestions = async () => {
-    if (!form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0)) return;
+    if (invalidUnits || !form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0)) return;
     setLoading(true);
     setSuggestionError("");
     setSuggestions([]);
 
     try {
-      const totalSessions = calculateSessions();
-      const durationMinutes = form.ue_per_session * UE_MINUTES;
-
-      const allSuggestions = [];
-
-      // Wenn kein Lehrplan, dann NUR Datum/Zeit ohne Themen
-      const curriculumToSend = form.has_curriculum && form.curriculum_text.trim() ? form.curriculum_text : null;
-
-      if (form.no_lecturer) {
-        const res = await api.getAISuggestions({
-          participant_id: form.participant_id,
-          lecturer_id: null,
-          duration_minutes: durationMinutes,
-          sessions_count: totalSessions,
-          start_date: form.start_date,
-          end_date: form.end_date,
-          curriculum_text: curriculumToSend
-        });
-        if (res.data.suggestions) {
-          allSuggestions.push(...res.data.suggestions);
-        }
-      } else {
-        for (const lecturerId of form.lecturer_ids) {
-          const res = await api.getAISuggestions({
-            participant_id: form.participant_id,
-            lecturer_id: lecturerId,
-            duration_minutes: durationMinutes,
-            sessions_count: Math.ceil(totalSessions / form.lecturer_ids.length),
-            start_date: form.start_date,
-            end_date: form.end_date,
-            curriculum_text: curriculumToSend
-          });
-          if (res.data.suggestions) {
-            allSuggestions.push(...res.data.suggestions);
-          }
-        }
-      }
-
-      allSuggestions.sort((a, b) => {
-        if (a.date === b.date) return a.start_time.localeCompare(b.start_time);
-        return a.date.localeCompare(b.date);
+      const { data } = await api.getAISuggestions({
+        participant_id: form.participant_id,
+        lecturer_ids: form.no_lecturer ? [] : form.lecturer_ids,
+        program_id: form.program_id || undefined,
+        approved_ue: approvedUnits,
+        duration_minutes: form.ue_per_session * UE_MINUTES,
+        sessions_count: Math.max(1, calculateSessions()),
+        start_date: form.start_date,
+        end_date: form.end_date,
+        curriculum_text: form.has_curriculum ? form.curriculum_text.trim() : null,
       });
-
-      setSuggestions(allSuggestions);
-      // WICHTIG: Nicht automatisch alle auswählen!
+      setSuggestions(data.suggestions ?? []);
+      if (data.message) setSuggestionError(data.message);
       setSelectedSuggestions([]);
     } catch (e) {
       setSuggestionError(apiError(e, 'Terminvorschläge konnten nicht geladen werden.'));
@@ -787,7 +775,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
     if (selectedSuggestions.length === 0) return;
 
     const eventsToCreate = selectedSuggestions.map(i => ({
-      title: suggestions[i].topic || `Termin (${form.ue_per_session} UE)`,
+      title: suggestions[i].topic || `Termin (${suggestions[i].ue_count ?? form.ue_per_session} UE)`,
       date: suggestions[i].date,
       start_time: suggestions[i].start_time,
       end_time: suggestions[i].end_time,
@@ -860,6 +848,23 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
               <option value={3}>3 UE (135 Min)</option>
               <option value={4}>4 UE (180 Min)</option>
             </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div className="form-group">
+            <label htmlFor="planning-program" className="form-label">Maßnahme</label>
+            <select id="planning-program" className="form-input" value={form.program_id}
+              onChange={event => setForm({ ...form, program_id: event.target.value })}>
+              <option value="">Keine Maßnahme</option>
+              {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label htmlFor="planning-approved-ue" className="form-label">Genehmigte UE</label>
+            <input id="planning-approved-ue" className="form-input" type="number" min="1" max="2500"
+              value={form.approved_ue} placeholder={selectedProgram?.total_ue ? String(selectedProgram.total_ue) : "Optional"}
+              onChange={event => setForm({ ...form, approved_ue: event.target.value })} />
           </div>
         </div>
 
@@ -963,7 +968,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
         <button
           onClick={getSuggestions}
           className="btn btn-primary w-full"
-          disabled={!form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0) || loading}
+          disabled={invalidUnits || !form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0) || loading}
         >
           {loading ? 'Analysiere...' : <><Sparkles size={18} /> Vorschläge generieren</>}
         </button>

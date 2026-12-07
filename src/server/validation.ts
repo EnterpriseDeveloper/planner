@@ -11,6 +11,11 @@ const color = z.string().regex(/^#[0-9a-f]{6}$/i).optional();
 
 const hours = { start_time: time, end_time: time };
 
+export const availability = z.object({
+  ...hours,
+  day_of_week: z.number().int().min(0).max(6),
+}).refine((value) => value.start_time < value.end_time, "Ungültige Verfügbarkeit");
+
 export const absence = z.object({
   ...hours,
   date: optionalDate,
@@ -46,6 +51,13 @@ export const eventFields = z.object({
 export const event = eventFields.refine((value) => value.start_time < value.end_time,
   "Das Terminende muss nach dem Beginn liegen");
 
+export const programTopic = z.object({
+  title: z.string().trim().min(1).max(240),
+  description: text,
+  suggested_ue: z.number().int().min(1).max(500),
+  order: z.number().int().nonnegative(),
+});
+
 export const program = z.object({
   name,
   description: text,
@@ -56,13 +68,15 @@ export const schedule = z.object({
   participant_id: id,
   lecturer_id: nullableId,
   program_id: nullableId,
+  lecturer_ids: z.array(id).max(25).optional(),
   duration_minutes: z.number().int().min(1).max(480).default(60),
   sessions_count: z.number().int().min(1).max(250).default(1),
   start_date: date,
   end_date: date,
   curriculum_text: z.string().max(30_000).nullish(),
-  approved_ue: z.number().int().positive().optional(),
+  approved_ue: z.number().int().positive().max(2500).optional(),
 }).refine((value) => {
+  if (value.lecturer_id && value.lecturer_ids?.length) return false;
   const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86_400_000;
   return days >= 0 && days <= 366;
-}, "Der Zeitraum muss zwischen 0 und 366 Tagen liegen");
+}, "Ungültiger Zeitraum oder Dozentenauswahl");

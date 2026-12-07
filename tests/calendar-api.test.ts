@@ -1,5 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import ExcelJS from "exceljs";
+import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from "pdf-lib";
+
+async function pdfHasText(buffer: ArrayBuffer, expected: string) {
+  const document = await PDFDocument.load(buffer);
+  const contents = document.getPage(0).node.Contents();
+  assert.ok(contents instanceof PDFArray);
+  const operators = contents.asArray().map((entry) => {
+    const stream = document.context.lookup(entry);
+    assert.ok(stream instanceof PDFRawStream);
+    return Buffer.from(decodePDFRawStream(stream).decode()).toString("ascii");
+  }).join("\n");
+  assert.ok(operators.includes(Buffer.from(expected, "latin1").toString("hex").toUpperCase()), expected);
+}
 
 const baseUrl = process.env.CALENDAR_TEST_URL;
 const email = process.env.CALENDAR_TEST_EMAIL;
@@ -71,11 +85,28 @@ test("calendar CRUD, conflicts, history, suggestions and exports", {
     assert.equal(suggestions.status, 200, await suggestions.clone().text());
     assert.equal((await suggestions.json()).suggestions[0].start_time, "12:00");
 
-    for (const [format, header] of [["pdf", "%PDF"], ["excel", "PK"]]) {
-      const file = await request("export/" + format + "?participant_id=" + participant.id);
-      assert.equal(file.status, 200, await file.clone().text());
-      assert.equal(Buffer.from(await file.arrayBuffer()).subarray(0, header.length).toString(), header);
-    }
+    const dateQuery = "participant_id=" + participant.id + "&start_date=" + date;
+    const excel = await request("export/excel?" + dateQuery);
+    assert.equal(excel.status, 200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await excel.arrayBuffer());
+    const summary = workbook.getWorksheet("Zusammenfassung");
+    assert.ok(summary);
+    assert.equal(summary.getCell("B4").value, 1);
+    assert.equal(summary.getCell("B5").value, "1.0 UE (45 Min)");
+
+    const pdf = await request("export/pdf?" + dateQuery);
+    assert.equal(pdf.status, 200);
+    const pdfData = await pdf.arrayBuffer();
+    await pdfHasText(pdfData, "Termine: Test-Teilnehmer");
+    await pdfHasText(pdfData, "Zeitraum: 2030-12-02 bis Ende");
+
+    const approved = await request("ai/schedule-suggestions", "POST", {
+      participant_id: participant.id, lecturer_ids: [lecturer.id],
+      start_date: date, end_date: date, duration_minutes: 90, sessions_count: 7, approved_ue: 5,
+    });
+    assert.equal(approved.status, 200);
+    assert.equal((await approved.json()).suggestions.length, 2);
   } finally {
     for (const [path, id] of cleanup) await request(path + "/" + id, "DELETE");
     await request("auth/sign-out", "POST", {});

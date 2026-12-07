@@ -19,3 +19,13 @@ test("rejects a zero-length session", () => {
     blocked: [], booked: [],
   }), RangeError);
 });
+
+test("uses historical working hours for both people", () => {
+  const slots = suggestSlots({
+    startDate: "2026-12-07", endDate: "2026-12-08", duration: 45,
+    blocked: [], booked: [],
+    participantHours: [{ day_of_week: 0, start_time: "08:30", end_time: "14:00" }],
+    lecturerHours: [{ day_of_week: 0, start_time: "12:15", end_time: "16:00" }],
+  });
+  assert.deepEqual(slots.map((slot) => slot.start_time), ["12:15", "13:15"]);
+});
