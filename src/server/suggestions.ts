@@ -21,7 +21,7 @@ function readList<T>(schema: z.ZodType<T>, value: unknown): T[] {
 export async function scheduleSuggestions(request: Request, scope: Scope) {
   const data = await readBody(request, schedule);
   const db = getDb();
-  const lecturerIds = [...new Set(data.lecturer_ids ?? (data.lecturer_id ? [data.lecturer_id] : []))];
+  const lecturerIds = [...new Set(data.lecturer_ids?.length ? data.lecturer_ids : data.lecturer_id ? [data.lecturer_id] : [])];
   const links = await eventLinks(db, scope, data);
   const participant = links.participant!;
   const location_id = links.location_id;

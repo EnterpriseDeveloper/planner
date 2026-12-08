@@ -13,23 +13,34 @@ const reportDateTime = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit", month: "2-digit", year: "numeric",
   hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin",
 });
-const weekday = new Intl.DateTimeFormat("de-DE", { weekday: "long", timeZone: "UTC" });
+const weekdays = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const widths = [12, 12, 8, 8, 12, 20, 18, 18];
 const columns = ["Datum", "Wochentag", "Von", "Bis", "Dauer (Min)", "Titel", "Dozent", "Teilnehmer"];
 type Row = (string | number)[];
 
-async function excel(rows: Row[], totalMinutes: number) {
+async function excel(rows: Row[], totalMinutes: number, exportedAt: Date) {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet("Termine");
-  sheet.columns = columns.map((header, index) => ({ header, width: index < 5 ? 15 : 30 }));
-  sheet.getRow(1).font = { bold: true };
+  sheet.columns = columns.map((header, index) => ({ header, width: widths[index] }));
   sheet.views = [{ state: "frozen", ySplit: 1 }];
   sheet.addRows(rows);
+  const line = { style: "thin", color: { argb: "FFE7E5E4" } } as const;
+  const border = { top: line, left: line, bottom: line, right: line };
+  sheet.eachRow((row, number) => row.eachCell({ includeEmpty: true }, (cell) => {
+    const header = number === 1;
+    cell.font = header ? { bold: true, color: { argb: "FFFFFFFF" }, size: 11 } : { size: 10 };
+    cell.alignment = { vertical: "middle", horizontal: header ? "center" : "left" };
+    cell.border = border;
+    if (header || number % 2 === 0) {
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: header ? "FF4F46E5" : "FFF5F5F4" } };
+    }
+  }));
   const summary = workbook.addWorksheet("Zusammenfassung");
   summary.columns = [{ width: 44 }, { width: 27 }];
   summary.getCell("A1").value = "Bildungsakademie Kiel - Terminübersicht";
   summary.getCell("A1").font = { bold: true, size: 14 };
   summary.getCell("A3").value = "Erstellt am:";
-  summary.getCell("B3").value = reportDateTime.format(new Date()).replace(", ", " ");
+  summary.getCell("B3").value = reportDateTime.format(exportedAt).replace(", ", " ");
   summary.getCell("A4").value = "Anzahl Termine:";
   summary.getCell("B4").value = rows.length;
   summary.getCell("A5").value = "Gesamt UE:";
@@ -47,20 +58,22 @@ export async function exportSchedule(request: Request, scope: Scope, format: str
     orderBy: eventOrder,
   });
   let data: Uint8Array<ArrayBuffer>;
-  let filename = "termine.xlsx";
+  const exportedAt = new Date();
+  const pdfFilename = schedulePdfFilename(exportedAt);
+  let filename = pdfFilename.replace(/\.pdf$/, ".xlsx");
   if (format === "excel") {
     const rows = events.map((item) => {
       const day = new Date(item.date + "T00:00:00Z");
       return [
-        dateLabel.format(day), weekday.format(day), item.start_time, item.end_time,
+        dateLabel.format(day), weekdays[day.getUTCDay()], item.start_time, item.end_time,
         toMinutes(item.end_time) - toMinutes(item.start_time), item.title,
-        item.lecturer?.name ?? "", item.participant?.name ?? "",
+        item.lecturer?.name ?? "-", item.participant?.name ?? "-",
       ];
     });
     const totalMinutes = events.reduce(
       (total, event) => total + toMinutes(event.end_time) - toMinutes(event.start_time), 0,
     );
-    data = await excel(rows, totalMinutes);
+    data = await excel(rows, totalMinutes, exportedAt);
   } else {
     const params = new URL(request.url).searchParams;
     const participantId = params.get("participant_id");
@@ -75,11 +88,10 @@ export async function exportSchedule(request: Request, scope: Scope, format: str
     const start = params.get("start_date");
     const end = params.get("end_date");
     const period = start || end ? "Zeitraum: " + (start ?? "Anfang") + " bis " + (end ?? "Ende") : null;
-    const exportedAt = new Date();
     data = await renderSchedulePdf({
       events, title: person ? "Termine: " + person.name : "Terminübersicht", period, exportedAt,
     });
-    filename = schedulePdfFilename(exportedAt);
+    filename = pdfFilename;
   }
   return new Response(data, {
     headers: {

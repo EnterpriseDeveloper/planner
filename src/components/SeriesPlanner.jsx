@@ -86,6 +86,11 @@ export default function SeriesPlanner({ api, startDate, lecturers, participants,
     </form>
     {preview && <section className="space-y-3" aria-label="Vorschau">
       <p role="status">{preview.total_generated} freie Termine · {preview.total_conflicts} Konflikte</p>
+      {preview.generated_events.length > 0 && <div className="flex gap-2">
+        <button type="button" className="btn btn-secondary" disabled={busy}
+          onClick={() => setSelected(preview.generated_events.map((item) => item.date))}>Alle auswählen</button>
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setSelected([])}>Auswahl aufheben</button>
+      </div>}
       <ul className="space-y-2 max-h-64 overflow-auto">
         {preview.generated_events.map((item) => <li key={item.date}><label className="flex items-center gap-2">
           <input type="checkbox" checked={selected.includes(item.date)} disabled={busy} onChange={(event) => {

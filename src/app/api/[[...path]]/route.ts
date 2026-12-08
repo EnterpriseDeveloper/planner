@@ -30,6 +30,10 @@ async function handle(request: Request, context: { params: Promise<{ path?: stri
       throw new HttpError(403, "Dozenten können nur ihre eigenen Termine lesen.");
     }
     const scope = requestScope(request, actor);
+    if (collection === "locations" && request.method === "GET" && path.length <= 2 && actor.role === "partner") {
+      if (!actor.location_id) throw new HttpError(403, "Kein Zugriff auf einen Standort.");
+      return await handleLocations(request, key ? id.parse(key) : undefined, actor.location_id);
+    }
     if (collection === "locations" || collection === "partners") {
       requireAdmin(actor);
       if (path.length === 2 && collection === "locations" && key === "migrate" && request.method === "POST") {

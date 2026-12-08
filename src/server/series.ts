@@ -8,9 +8,10 @@ import { absence, availability, date, eventFields, id, time } from "./validation
 
 const series = eventFields.omit({ date: true, start_time: true, end_time: true }).extend({
   participant_id: id,
+  title: eventFields.shape.title.default("Termin"),
   start_date: date,
   end_date: date,
-  ue_count: z.number().positive().max(10).refine((value) => Number.isInteger(value * 45)),
+  ue_count: z.number().positive().max(10).refine((value) => Number.isInteger(value * 45)).default(2),
   day_times: z.partialRecord(z.enum(["0", "1", "2", "3", "4", "5", "6"]), time),
 }).refine((value) => {
   const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86_400_000;
@@ -68,7 +69,10 @@ export async function previewSeries(request: Request, scope: Scope) {
     const end_time = finish < 1440 ? clock(finish) : null;
     const busy = existing.filter((item) => item.date === date &&
       start_time < item.end_time && finish > toMinutes(item.start_time));
-    const entry = { ...data, date, start_time, end_time, ue_count };
+    const entry = {
+      ...data, date, start_time, end_time, ue_count,
+      participant_name: participant.name, lecturer_name: lecturer?.name ?? null,
+    };
     const conflict_reasons = availabilityConflicts(entry, participant, lecturer);
     if (busy.some((item) => item.participant_id === data.participant_id)) conflict_reasons.push("Teilnehmer hat bereits einen Termin.");
     if (lecturer && busy.some((item) => item.lecturer_id === lecturer.id)) conflict_reasons.push("Dozent hat bereits einen Termin.");

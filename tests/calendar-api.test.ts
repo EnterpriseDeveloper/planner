@@ -83,13 +83,19 @@ test("calendar CRUD, conflicts, history, suggestions and exports", {
       start_date: date, end_date: date, duration_minutes: 45, sessions_count: 1,
     });
     assert.equal(suggestions.status, 200, await suggestions.clone().text());
-    assert.equal((await suggestions.json()).suggestions[0].start_time, "12:00");
+    assert.equal((await suggestions.json()).suggestions[0].start_time, "11:30");
 
     const dateQuery = "participant_id=" + participant.id + "&start_date=" + date;
     const excel = await request("export/excel?" + dateQuery);
     assert.equal(excel.status, 200);
+    assert.match(excel.headers.get("content-disposition") ?? "", /^attachment; filename="termine_\d{8}\.xlsx"$/);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(await excel.arrayBuffer());
+    const sheet = workbook.getWorksheet("Termine");
+    assert.ok(sheet);
+    assert.equal(sheet.getCell("B2").value, "Mo");
+    assert.equal(sheet.getCell("A1").fill.type, "pattern");
+    assert.equal(sheet.getCell("A1").font.color?.argb, "FFFFFFFF");
     const summary = workbook.getWorksheet("Zusammenfassung");
     assert.ok(summary);
     assert.equal(summary.getCell("B4").value, 1);

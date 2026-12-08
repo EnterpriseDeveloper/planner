@@ -32,7 +32,7 @@ export const lecturer = z.object({
   name, color, notes: text, unavailabilities: z.array(absence).max(500).optional(),
 });
 
-export const lecturerWithLogin = lecturer.extend({ email: email.optional(), password: password.optional() });
+export const lecturerWithLogin = lecturer.extend({ email: z.preprocess((value) => value === "" ? null : value, email.nullish()), password: password.optional() });
 
 export const participant = lecturer.extend({
   program_start: optionalDate,
@@ -79,16 +79,23 @@ export const schedule = z.object({
   program_id: nullableId,
   calendar_id: nullableId,
   room_id: nullableId,
-  earliest_start: time.optional(),
-  latest_end: time.optional(),
+  earliest_start: time.nullish(),
+  latest_end: time.nullish(),
+  time_restriction_start: time.nullish(),
+  time_restriction_end: time.nullish(),
   lecturer_ids: z.array(id).max(25).optional(),
   duration_minutes: z.number().int().min(1).max(480).default(60),
   sessions_count: z.number().int().min(1).max(250).default(1),
   start_date: date,
   end_date: date,
   curriculum_text: z.string().max(30_000).nullish(),
-  approved_ue: z.number().int().positive().max(2500).optional(),
-}).refine((value) => {
+  approved_ue: z.number().int().positive().max(2500).nullish(),
+}).transform(({ time_restriction_start, time_restriction_end, ...value }) => ({
+  ...value,
+  earliest_start: value.earliest_start ?? time_restriction_start ?? undefined,
+  latest_end: value.latest_end ?? time_restriction_end ?? undefined,
+  approved_ue: value.approved_ue ?? undefined,
+})).refine((value) => {
   if (value.earliest_start && value.latest_end && value.earliest_start >= value.latest_end) return false;
   if (value.lecturer_id && value.lecturer_ids?.length) return false;
   const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86_400_000;

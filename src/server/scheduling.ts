@@ -29,7 +29,7 @@ export function suggestSlots({ startDate, endDate, duration, blocked, booked, pa
   }
 
   const slots: Slot[] = [];
-  const defaultHours = { start_time: "09:00", end_time: "17:00" };
+  const defaultHours = { start_time: earliestStart ?? "09:00", end_time: latestEnd ?? "18:00" };
   const workingHours = (hours: WeeklyHours[], weekday: number) => hours.length
     ? hours.find((item) => item.day_of_week === weekday)
     : (weekday < 5 ? defaultHours : undefined);
@@ -47,10 +47,13 @@ export function suggestSlots({ startDate, endDate, duration, blocked, booked, pa
       ];
       const opening = Math.max(toMinutes(participant.start_time), lecturer ? toMinutes(lecturer.start_time) : 0, earliestStart ? toMinutes(earliestStart) : 0);
       const closing = Math.min(toMinutes(participant.end_time), lecturer ? toMinutes(lecturer.end_time) : 1440, latestEnd ? toMinutes(latestEnd) : 1440);
-      for (let start = opening; start + duration <= closing; start += 60) {
+      for (let start = opening; start + duration <= closing;) {
         const finish = start + duration;
-        if (!unavailable.some((item) => start < toMinutes(item.end_time) && finish > toMinutes(item.start_time))) {
+        if (unavailable.some((item) => start < toMinutes(item.end_time) && finish > toMinutes(item.start_time))) {
+          start += 30;
+        } else {
           slots.push({ date, start_time: clock(start), end_time: clock(finish) });
+          start += 60;
         }
       }
     }

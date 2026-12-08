@@ -4,7 +4,7 @@ import { eventLinks } from "./events";
 import { getDb } from "./db";
 import { json, readBody } from "./http";
 import { askOpenAI } from "./openai";
-import { date, nullableId, schedule, time } from "./validation";
+import { date, nullableId, time } from "./validation";
 
 const command = z.object({
   message: z.string().trim().min(1).max(2000),
@@ -20,6 +20,10 @@ const answer = z.object({
   duration_minutes: z.number().int().min(1).max(480),
   start_date: date, end_date: date,
   earliest_start: time.nullish(), latest_end: time.nullish(),
+}).refine((value) => {
+  const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86_400_000;
+  return days >= 0 && days <= 366 &&
+    (!value.earliest_start || !value.latest_end || value.earliest_start < value.latest_end);
 });
 
 export async function interpretCommand(request: Request, scope: Scope) {
@@ -32,8 +36,9 @@ export async function interpretCommand(request: Request, scope: Scope) {
   const lookup = (name: string) => ({
     ...scope, name: { contains: name, mode: "insensitive" as const },
   });
-  const words = message.match(/[\p{L}\p{N}][\p{L}\p{N}-]{2,}/gu)?.slice(0, 30) ?? [];
-  const query = { where: { OR: words.map(lookup) }, select: { id: true, name: true }, take: 30 };
+  const words = message.match(/[\p{L}\p{N}][\p{L}\p{N}-]+/gu)?.slice(0, 30) ?? [];
+  const query = { where: { OR: words.map(lookup) }, select: { id: true, name: true }, take: 30,
+    orderBy: [{ name: "asc" as const }, { id: "asc" as const }] };
   const [participant, lecturer, calendar, room] = await Promise.all([
     db.participant.findMany(query),
     db.lecturer.findMany(query),
@@ -59,9 +64,11 @@ export async function interpretCommand(request: Request, scope: Scope) {
     start_date: result.start_date, end_date: result.end_date,
     earliest_start: result.earliest_start ?? undefined, latest_end: result.latest_end ?? undefined,
   };
-  if (data.participant_id && !schedule.safeParse(data).success) return json({
-    understood: false, error_message: "Die erkannten Planungsdaten sind ungültig.",
-  });
   await eventLinks(db, scope, data);
-  return json({ understood: true, summary: result.summary, ...data });
+  return json({
+    understood: true, summary: result.summary, ...data,
+    ue_per_session: data.duration_minutes / 45,
+    time_restriction_start: data.earliest_start ?? null,
+    time_restriction_end: data.latest_end ?? null,
+  });
 }

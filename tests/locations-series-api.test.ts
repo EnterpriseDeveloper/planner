@@ -51,6 +51,12 @@ test("location boundaries, lecturer access, room exclusion, calendar copy and se
     assert.equal(me.status, 200);
     assert.equal((await me.json()).location_id, locationA.id);
 
+    const ownLocations = await request("locations", "GET", undefined, partnerCookie);
+    assert.equal(ownLocations.status, 200);
+    assert.deepEqual((await ownLocations.json()).map(({ id }: { id: string }) => id), [locationA.id]);
+    assert.equal((await request("locations/" + locationB.id, "GET", undefined, partnerCookie)).status, 404);
+    assert.equal((await request("locations", "POST", { name: "Denied" }, partnerCookie)).status, 403);
+
     const roomA = await create("rooms", { name: "A1" }, partnerCookie);
     const roomB = await create("rooms", { name: "B1" }, admin, locationB.id);
     const participant = await create("participants", {
@@ -77,7 +83,6 @@ test("location boundaries, lecturer access, room exclusion, calendar copy and se
     assert.equal(visible.status, 200);
     assert.deepEqual((await visible.json()).map(({ id }: { id: string }) => id), [roomA.id]);
     for (const [path, method, data, status] of [
-      ["locations", "GET", undefined, 403],
       ["partners", "GET", undefined, 403],
       ["rooms?location_id=" + locationB.id, "GET", undefined, 403],
       ["events/" + privateEvent.id, "GET", undefined, 404],
@@ -133,6 +138,16 @@ test("location boundaries, lecturer access, room exclusion, calendar copy and se
     assert.match(proposals.conflicts[1].conflict_reasons.join(" "), /Raum ist bereits belegt/);
     assert.equal(proposals.generated_events[0].date, "2030-12-06");
     assert.equal(proposals.generated_events[0].end_time, "15:15");
+    assert.equal(proposals.generated_events[0].participant_name, participant.name);
+    assert.equal(proposals.generated_events[0].lecturer_name, lecturer.name);
+    const defaultSeries = await request("series/generate", "POST", {
+      participant_id: participant.id, start_date: "2030-12-06", end_date: "2030-12-06",
+      day_times: { "4": "10:00" },
+    }, partnerCookie);
+    assert.equal(defaultSeries.status, 200);
+    const [defaultEvent] = (await defaultSeries.json()).generated_events;
+    assert.equal(defaultEvent.title, "Termin");
+    assert.equal(defaultEvent.end_time, "11:30");
     const rejectedSeries = await request("series/create", "POST", [{
       ...proposals.generated_events[0], date: "2030-12-02", start_time: "09:15", end_time: "09:59",
     }], partnerCookie);
@@ -143,24 +158,45 @@ test("location boundaries, lecturer access, room exclusion, calendar copy and se
     const [saved] = (await save.json()).events;
     cleanup.unshift("events/" + saved.id);
 
+    const partialUpdate = await request("partners/" + partner.id, "PUT", { name: "Partner umbenannt" }, admin);
+    assert.equal(partialUpdate.status, 200, await partialUpdate.clone().text());
+    assert.equal((await partialUpdate.json()).location_id, locationA.id);
+    // Administrative edits revoke the existing session.
+    const currentPartnerCookie = await signIn(partnerEmail, password);
     const planner = await request("ai/schedule-suggestions", "POST", {
       participant_id: participant.id, room_id: roomA.id, calendar_id: calendar.id,
-      start_date: "2030-12-05", end_date: "2030-12-05", earliest_start: "13:30", latest_end: "15:00",
+      start_date: "2030-12-05", end_date: "2030-12-05", time_restriction_start: "17:30", time_restriction_end: "19:00",
       duration_minutes: 45, sessions_count: 1,
-    }, partnerCookie);
+    }, currentPartnerCookie);
     assert.equal(planner.status, 200, await planner.clone().text());
     const [suggestion] = (await planner.json()).suggestions;
-    assert.equal(suggestion.start_time, "13:30");
+    assert.equal(suggestion.start_time, "17:30");
     assert.equal(suggestion.room_id, roomA.id);
     assert.equal(suggestion.calendar_id, calendar.id);
+
+    if (process.env.CALENDAR_TEST_OPENAI_STUB === "1") {
+      const interpreted = await request("ai/interpret-chat", "POST", {
+        message: "Teilnehmer A in A1, drei Termine von 17:30 bis 19:00",
+      }, currentPartnerCookie);
+      assert.equal(interpreted.status, 200, await interpreted.clone().text());
+      assert.deepEqual(await interpreted.json(), {
+        understood: true, summary: "Drei Termine", participant_id: participant.id, room_id: roomA.id,
+        sessions_count: 3, duration_minutes: 90, ue_per_session: 2,
+        start_date: "2030-12-05", end_date: "2030-12-20",
+        earliest_start: "17:30", latest_end: "19:00",
+        time_restriction_start: "17:30", time_restriction_end: "19:00",
+      });
+      const invalid = await request("ai/interpret-chat", "POST", { message: "Ungültige Zeitspanne" }, currentPartnerCookie);
+      assert.equal((await invalid.json()).understood, false);
+    }
 
     const copyShifted = await request("calendars/copy", "POST", {
       source_calendar_id: calendar.id, target_calendar_id: target.id, start_date: "2030-12-04",
       end_date: "2030-12-04", offset_days: 7, include_room: true, include_lecturer: true, include_participant: true,
-    }, partnerCookie);
+    }, currentPartnerCookie);
     assert.equal(copyShifted.status, 200, await copyShifted.clone().text());
     assert.equal((await copyShifted.json()).copied, 1);
-    const shifted = await request("events?calendar_id=" + target.id + "&start_date=2030-12-11", "GET", undefined, partnerCookie);
+    const shifted = await request("events?calendar_id=" + target.id + "&start_date=2030-12-11", "GET", undefined, currentPartnerCookie);
     const [shiftedItem] = await shifted.json();
     cleanup.unshift("events/" + shiftedItem.id);
     assert.equal(shiftedItem.room_id, roomA.id);
@@ -179,10 +215,22 @@ test("location boundaries, lecturer access, room exclusion, calendar copy and se
 
     const inactive = await request("partners/" + partner.id, "PUT", { ...partnerData, is_active: false }, admin);
     assert.equal(inactive.status, 200, await inactive.clone().text());
-    assert.equal((await request("events", "GET", undefined, partnerCookie)).status, 401);
+    assert.equal((await request("events", "GET", undefined, currentPartnerCookie)).status, 401);
     const disabledSignIn = await request("auth/sign-in/email", "POST", { email: partnerEmail, password });
     assert.equal(disabledSignIn.ok, false);
     assert.equal(disabledSignIn.headers.getSetCookie().some((cookie) => cookie.includes("session_token=")), false);
+
+    const revokeLecturer = await request("lecturers/" + lecturer.id, "PUT", { name: lecturer.name, email: null }, admin);
+    assert.equal(revokeLecturer.status, 200, await revokeLecturer.clone().text());
+    assert.equal((await revokeLecturer.json()).user, null);
+    assert.equal((await request("lecturer/my-events", "GET", undefined, lecturerCookie)).status, 401);
+
+    const roomEdit = await request("rooms/" + roomA.id, "PUT", { name: "Raum A", capacity: 18 }, admin);
+    assert.equal(roomEdit.status, 200, await roomEdit.clone().text());
+    assert.equal((await roomEdit.json()).capacity, 18);
+    assert.equal((await request("rooms/" + roomA.id, "DELETE", undefined, admin)).status, 200);
+    const withoutRoom = await request("events/" + publicEvent.id, "GET", undefined, admin);
+    assert.equal((await withoutRoom.json()).room_id, null);
   } finally {
     for (const path of cleanup) await request(path, "DELETE", undefined, admin);
     await request("auth/sign-out", "POST", {}, admin);

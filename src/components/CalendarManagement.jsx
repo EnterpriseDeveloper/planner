@@ -8,7 +8,7 @@ export function SelectRecord({ label, value, options, onChange, empty = "Ohne Zu
       <span className="form-label">{label}</span>
       <select className="form-input" value={value || ""} onChange={(event) => onChange(event.target.value)} required={required}>
         <option value="">{empty}</option>
-        {options.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        {options.map((item) => <option key={item.id} value={item.id}>{item.name}{item.capacity ? ` (${item.capacity} Plätze)` : ""}</option>)}
       </select>
     </label>
   );
@@ -26,15 +26,15 @@ const labels = {
   rooms: "Räume", calendars: "Kalender", programs: "Lehrpläne", locations: "Standorte", partners: "Partnerkonten",
 };
 
-export default function CalendarManagement({ api, catalogs, locations, participants, reload }) {
-  const [section, setSection] = useState("rooms");
+export default function CalendarManagement({ api, catalogs, locations, participants, reload, initialSection = "rooms", sourceCalendar = "" }) {
+  const [section, setSection] = useState(initialSection);
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(initial.rooms);
+  const [form, setForm] = useState(initial[initialSection]);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copy, setCopy] = useState({
-    source_calendar_id: "", target_calendar_id: "", start_date: "", end_date: "",
+    source_calendar_id: sourceCalendar, target_calendar_id: "", start_date: "", end_date: "",
     offset_days: 0, include_participant: false, include_lecturer: false, include_room: false,
   });
 
@@ -161,7 +161,9 @@ export default function CalendarManagement({ api, catalogs, locations, participa
         }
       }}>Bestehende Einträge dem Hauptstandort zuordnen</button>}
     {section === "calendars" && catalogs.calendars.length > 0 &&
-      <form className="space-y-3 rounded-lg border border-border p-4" onSubmit={(event) => {
+      <form className="space-y-3 rounded-lg border border-border p-4" ref={sourceCalendar ? (element) => {
+        element?.scrollIntoView({ block: "nearest" });
+      } : undefined} onSubmit={(event) => {
         event.preventDefault();
         void perform(() => api.post("calendars/copy", {
           ...copy, source_calendar_id: copy.source_calendar_id || null,

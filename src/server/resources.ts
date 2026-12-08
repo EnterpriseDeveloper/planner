@@ -45,16 +45,21 @@ export async function handleResource(request: Request, scope: Scope, collection:
   switch (collection) {
     case "lecturers": {
       async function save({ email, password, ...data }: z.infer<typeof lecturerWithLogin>, id?: string) {
-        if (password && !email) throw new HttpError(422, "Eine E-Mail-Adresse ist erforderlich.");
         const hash = password ? await hashPassword(password) : undefined;
         const location_id = id ? undefined : await defaultLocation(scope);
         return db.$transaction(async (tx) => {
           const entry = id
             ? await tx.lecturer.update({ where: where(id), data, include: lecturerLogin })
             : await tx.lecturer.create({ data: { ...data, location_id }, include: lecturerLogin });
-          if (email) {
+          if (email === null && entry.user && !hash) {
+            await tx.user.delete({ where: { id: entry.user.id, role: "lecturer" } });
+            entry.user = null;
+          }
+          const credentialEmail = email === undefined ? entry.user?.email : email;
+          if (hash && !credentialEmail) throw new HttpError(422, "Eine E-Mail-Adresse ist erforderlich.");
+          if (credentialEmail) {
             const user = await writeCredential(tx, {
-              email, name: entry.name, role: "lecturer", lecturer_id: entry.id,
+              email: credentialEmail, name: entry.name, role: "lecturer", lecturer_id: entry.id,
             }, hash, entry.user?.id);
             entry.user = { id: user.id, email: user.email };
           }
@@ -139,7 +144,7 @@ export async function toggleCalendar(scope: Scope, id: string) {
   return json(result[0]);
 }
 
-export async function handleLocations(request: Request, id?: string) {
+export async function handleLocations(request: Request, id?: string, onlyLocation?: string) {
   const db = getDb();
   async function save(data: z.infer<typeof location>, id?: string) {
     return db.$transaction(async (tx) => {
@@ -148,8 +153,11 @@ export async function handleLocations(request: Request, id?: string) {
     });
   }
   return resource(request, id, location, {
-    list: () => db.location.findMany({ orderBy: [{ is_main: "desc" }, { name: "asc" }] }),
-    get: (id) => db.location.findUniqueOrThrow({ where: { id } }),
+    list: () => db.location.findMany({ where: { id: onlyLocation }, orderBy: [{ is_main: "desc" }, { name: "asc" }] }),
+    get: (id) => {
+      if (onlyLocation && id !== onlyLocation) throw new HttpError(404, "Standort nicht gefunden.");
+      return db.location.findUniqueOrThrow({ where: { id } });
+    },
     create: save,
     update: (id, data) => save(data, id),
     remove: async (id) => {

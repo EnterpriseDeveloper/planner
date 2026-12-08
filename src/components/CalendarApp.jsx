@@ -10,6 +10,7 @@ import { calendarDate, readCalendarDate } from "./calendar-date";
 import { SignOutButton } from "./SignOutButton";
 import {
   Calendar as CalendarIcon,
+  Copy,
   Users,
   GraduationCap,
   Plus,
@@ -210,7 +211,7 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
     setSaving(true);
     setError("");
     try {
-      await onSave({ ...form, email: form.email || undefined, password: form.password || undefined });
+      await onSave({ ...form, email: form.email || null, password: form.password || undefined });
     } catch (error) {
       setError(apiError(error, "Dozent konnte nicht gespeichert werden."));
     } finally {
@@ -679,6 +680,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     earliest_start: '',
     latest_end: '',
     sessions_count: '',
+    sessions_per_week: 2,
     approved_ue: '',
     lecturer_ids: [],
     no_lecturer: false,
@@ -711,7 +713,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
       setForm({
         ...form, participant_id: data.participant_id ?? form.participant_id,
         lecturer_ids: data.lecturer_id ? [data.lecturer_id] : form.lecturer_ids,
-        no_lecturer: data.lecturer_id ? false : form.no_lecturer,
+        no_lecturer: !data.lecturer_id && form.lecturer_ids.length === 0,
         calendar_id: data.calendar_id ?? form.calendar_id, room_id: data.room_id ?? form.room_id,
         earliest_start: data.earliest_start ?? form.earliest_start, latest_end: data.latest_end ?? form.latest_end,
         ue_per_session: data.duration_minutes / UE_MINUTES, sessions_count: data.sessions_count,
@@ -755,14 +757,21 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     const start = new Date(form.start_date);
     const end = new Date(form.end_date);
     const weeks = Math.ceil((end - start) / (7 * 24 * 60 * 60 * 1000));
-    return Math.max(1, weeks * 2);
+    return Math.max(1, weeks * form.sessions_per_week);
+  };
+
+  const updateForm = (next) => {
+    setForm(next);
+    setSuggestions([]);
+    setSelectedSuggestions([]);
+    setSuggestionError("");
   };
 
   const toggleLecturer = (id) => {
     if (form.lecturer_ids.includes(id)) {
-      setForm({ ...form, lecturer_ids: form.lecturer_ids.filter(l => l !== id), no_lecturer: false });
+      updateForm({ ...form, lecturer_ids: form.lecturer_ids.filter(l => l !== id), no_lecturer: false });
     } else {
-      setForm({ ...form, lecturer_ids: [...form.lecturer_ids, id], no_lecturer: false });
+      updateForm({ ...form, lecturer_ids: [...form.lecturer_ids, id], no_lecturer: false });
     }
   };
 
@@ -771,6 +780,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     setLoading(true);
     setSuggestionError("");
     setSuggestions([]);
+    setSelectedSuggestions([]);
 
     try {
       const { data } = await api.post("ai/schedule-suggestions", {
@@ -782,8 +792,8 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
         earliest_start: form.earliest_start || undefined,
         latest_end: form.latest_end || undefined,
         approved_ue: approvedUnits,
-        duration_minutes: form.ue_per_session * UE_MINUTES,
-        sessions_count: Math.max(1, calculateSessions()),
+        duration_minutes: Math.round(form.ue_per_session * UE_MINUTES),
+        sessions_count: Math.min(250, Math.max(1, calculateSessions())),
         start_date: form.start_date,
         end_date: form.end_date,
         curriculum_text: form.curriculum_text.trim() || null,
@@ -857,7 +867,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="KI-Terminplanung" wide>
       {suggestionError && <p role="alert" className="text-error">{suggestionError}</p>}
-      <div className="space-y-4">
+      <fieldset className="space-y-4" disabled={loading}>
         <div className="space-y-2 rounded-lg border border-border p-4">
           <label className="form-label" htmlFor="planning-command">Planung per Freitext</label>
           <textarea id="planning-command" className="form-input" value={command} maxLength={2000}
@@ -871,18 +881,24 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
 
         <div className="grid gap-3 sm:grid-cols-2">
           <SelectRecord label="Kalender" options={calendars} value={form.calendar_id}
-            onChange={(calendar_id) => setForm({ ...form, calendar_id })} />
+            onChange={(calendar_id) => updateForm({ ...form, calendar_id })} />
           <SelectRecord label="Raum" options={rooms.filter((room) => room.is_active)} value={form.room_id}
-            onChange={(room_id) => setForm({ ...form, room_id })} />
+            onChange={(room_id) => updateForm({ ...form, room_id })} />
           {[["earliest_start", "Frühestens ab"], ["latest_end", "Spätestens bis"]].map(([key, label]) => (
             <label key={key} className="form-group"><span className="form-label">{label}</span>
               <input type="time" className="form-input" value={form[key]}
-                onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+                onChange={(event) => updateForm({ ...form, [key]: event.target.value })} />
             </label>
           ))}
+          <label className="form-group"><span className="form-label">Termine pro Woche</span>
+            <select className="form-input" value={form.sessions_per_week}
+              onChange={(event) => updateForm({ ...form, sessions_count: "", sessions_per_week: Number(event.target.value) })}>
+              {[1, 2, 3, 4, 5].map((count) => <option key={count} value={count}>{count}</option>)}
+            </select>
+          </label>
           <label className="form-group"><span className="form-label">Anzahl Termine (optional)</span>
             <input type="number" min={1} max={250} className="form-input" value={form.sessions_count}
-              onChange={(event) => setForm({ ...form, sessions_count: event.target.value })} />
+              onChange={(event) => updateForm({ ...form, sessions_count: event.target.value })} />
           </label>
         </div>
 
@@ -891,7 +907,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             <label className="form-label">Teilnehmer</label>
             <select
               value={form.participant_id}
-              onChange={e => setForm({ ...form, participant_id: e.target.value })}
+              onChange={e => updateForm({ ...form, participant_id: e.target.value })}
               className="form-input"
             >
               <option value="">Auswählen...</option>
@@ -904,7 +920,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             <label className="form-label">UE pro Termin</label>
             <select
               value={form.ue_per_session}
-              onChange={e => setForm({ ...form, ue_per_session: parseInt(e.target.value) })}
+              onChange={e => updateForm({ ...form, ue_per_session: parseInt(e.target.value) })}
               className="form-input"
             >
               <option value={1}>1 UE (45 Min)</option>
@@ -922,7 +938,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
           <div className="form-group">
             <label htmlFor="planning-program" className="form-label">Maßnahme</label>
             <select id="planning-program" className="form-input" value={form.program_id}
-              onChange={event => setForm({ ...form, program_id: event.target.value })}>
+              onChange={event => updateForm({ ...form, program_id: event.target.value })}>
               <option value="">Keine Maßnahme</option>
               {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
             </select>
@@ -931,7 +947,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             <label htmlFor="planning-approved-ue" className="form-label">Genehmigte UE</label>
             <input id="planning-approved-ue" className="form-input" type="number" min="1" max="2500"
               value={form.approved_ue} placeholder={selectedProgram?.total_ue ? String(selectedProgram.total_ue) : "Optional"}
-              onChange={event => setForm({ ...form, approved_ue: event.target.value })} />
+              onChange={event => updateForm({ ...form, approved_ue: event.target.value })} />
           </div>
         </div>
 
@@ -942,7 +958,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
               <input
                 type="checkbox"
                 checked={form.no_lecturer}
-                onChange={() => setForm({ ...form, no_lecturer: !form.no_lecturer, lecturer_ids: [] })}
+                onChange={() => updateForm({ ...form, no_lecturer: !form.no_lecturer, lecturer_ids: [] })}
                 className="w-4 h-4"
               />
               <span className="text-muted-foreground">Kein Dozent</span>
@@ -968,7 +984,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             <input
               type="date"
               value={form.start_date}
-              onChange={e => setForm({ ...form, start_date: e.target.value })}
+              onChange={e => updateForm({ ...form, start_date: e.target.value })}
               className="form-input"
             />
           </div>
@@ -977,7 +993,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             <input
               type="date"
               value={form.end_date}
-              onChange={e => setForm({ ...form, end_date: e.target.value })}
+              onChange={e => updateForm({ ...form, end_date: e.target.value })}
               className="form-input"
             />
           </div>
@@ -986,7 +1002,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
         <label className="form-group">
           <span className="form-label">Lehrplantext (optional)</span>
           <textarea value={form.curriculum_text} maxLength={30000} onChange={(event) => {
-            setForm({ ...form, curriculum_text: event.target.value });
+            updateForm({ ...form, curriculum_text: event.target.value });
           }} className="form-input min-h-24 resize-y" />
         </label>
 
@@ -1057,7 +1073,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             </button>
           </div>
         )}
-      </div>
+      </fieldset>
     </Modal>
   );
 };
@@ -1140,13 +1156,12 @@ const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDa
   );
 };
 
-// Week Calendar View
 // Sidebar Component
 const Sidebar = ({
   lecturers, participants, calendars,
   onAddLecturer, onEditLecturer, onDeleteLecturer,
   onAddParticipant, onEditParticipant, onDeleteParticipant, onViewParticipant,
-  onAddCalendar, mobileOpen,
+  onAddCalendar, onSelectCalendar, onCopyCalendar, onDeleteCalendar, calendarFilter, locationName, mobileOpen,
   activeParticipants, setActiveParticipants
 }) => {
   const [activeTab, setActiveTab] = useState('participants');
@@ -1166,7 +1181,7 @@ const Sidebar = ({
           <Image src="/bak-logo.png" alt="" width={48} height={48} className="w-12 h-12 object-contain" />
           <div>
             <h1 className="text-lg font-heading font-bold text-foreground">Bildungsakademie Kiel</h1>
-            <p className="text-xs text-muted-foreground">Terminkalender</p>
+            <p className="text-xs text-muted-foreground">{locationName || "Terminkalender"}</p>
           </div>
         </div>
       </div>
@@ -1279,14 +1294,23 @@ const Sidebar = ({
           <div className="space-y-2 animate-fade-in">
             <div className="flex justify-between items-center mb-3">
               <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">Kalender</h3>
-              <button onClick={onAddCalendar} className="btn btn-ghost p-1">
+              <button onClick={onAddCalendar} aria-label="Kalender erstellen" className="btn btn-ghost p-1">
                 <Plus size={18} />
               </button>
             </div>
-            {calendars.map(cal => (
-              <div key={cal.id} className="list-item">
-                <div className="w-3 h-3 rounded-full mr-3" style={{ backgroundColor: cal.color }} />
-                <span className="flex-1 text-sm">{cal.name}</span>
+            <button type="button" className="list-item w-full" aria-pressed={!calendarFilter}
+              onClick={() => onSelectCalendar("")}>Alle Kalender</button>
+            {calendars.map((calendar) => (
+              <div key={calendar.id} className="list-item gap-1">
+                <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: calendar.color }} />
+                <button type="button" className="flex-1 min-w-0 truncate text-left text-sm"
+                  aria-pressed={calendarFilter === calendar.id} onClick={() => onSelectCalendar(calendar.id)}>
+                  {calendar.name}{!calendar.is_active && <span className="text-xs"> · Inaktiv</span>}
+                </button>
+                <button type="button" className="btn-ghost p-1" aria-label={"Termine kopieren aus " + calendar.name}
+                  onClick={() => onCopyCalendar(calendar.id)}><Copy size={16} /></button>
+                <button type="button" className="btn-ghost p-1 text-error" aria-label={calendar.name + " löschen"}
+                  onClick={() => onDeleteCalendar(calendar)}><Trash2 size={16} /></button>
               </div>
             ))}
           </div>
@@ -1304,7 +1328,7 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
   const [partners, setPartners] = useState([]);
   const [roomFilter, setRoomFilter] = useState("");
   const [calendarFilter, setCalendarFilter] = useState("");
-  const [management, setManagement] = useState(false);
+  const [management, setManagement] = useState(null);
   const [series, setSeries] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [error, setError] = useState("");
@@ -1332,6 +1356,8 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
       setLecturers(lecRes.data);
       setParticipants(partRes.data);
       setCalendars(calRes.data);
+      setCalendarFilter((selected) => calRes.data.some(({ id }) => id === selected) ? selected : "");
+      setRoomFilter((selected) => roomRes.data.some(({ id }) => id === selected) ? selected : "");
       setEvents(evRes.data);
       setRooms(roomRes.data);
       setPrograms(programRes.data);
@@ -1353,8 +1379,9 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
     }
   }
 
-  async function openManagement() {
-    setManagement(true);
+  async function openManagement(section = "rooms", source = "") {
+    setManagement({ section, source });
+    setSidebarOpen(false);
     try {
       await loadManagement();
     } catch (error) {
@@ -1362,9 +1389,20 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
     }
   }
 
+  async function deleteCalendar(calendar) {
+    if (!window.confirm(calendar.name + " löschen?")) return;
+    try {
+      await api.delete("calendars/" + calendar.id);
+      if (calendarFilter === calendar.id) setCalendarFilter("");
+      await loadData();
+    } catch (error) {
+      setError(apiError(error, "Kalender konnte nicht gelöscht werden."));
+    }
+  }
+
   const activeCalendars = new Set(calendars.filter((calendar) => calendar.is_active).map((calendar) => calendar.id));
   const filteredEvents = events.filter((event) =>
-    (!event.calendar_id || activeCalendars.has(event.calendar_id)) &&
+    (calendarFilter || !event.calendar_id || activeCalendars.has(event.calendar_id)) &&
     (!calendarFilter || event.calendar_id === calendarFilter) &&
     (!roomFilter || event.room_id === roomFilter) &&
     (!activeParticipants.length || activeParticipants.includes(event.participant_id)),
@@ -1488,7 +1526,12 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
         onEditParticipant={(p) => setParticipantModal({ open: true, data: p })}
         onDeleteParticipant={handleDeleteParticipant}
         onViewParticipant={(p) => setParticipantDetailModal({ open: true, data: p })}
-        onAddCalendar={openManagement}
+        onAddCalendar={() => openManagement("calendars")}
+        onSelectCalendar={(id) => { setCalendarFilter(id); setSidebarOpen(false); }}
+        onCopyCalendar={(id) => openManagement("calendars", id)}
+        onDeleteCalendar={deleteCalendar}
+        calendarFilter={calendarFilter}
+        locationName={locationName}
         activeParticipants={activeParticipants}
         setActiveParticipants={setActiveParticipants}
       />
@@ -1501,10 +1544,10 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
             {role === "admin" && locations.length > 0 && <SelectRecord label="Standort" options={locations} value={locationId}
               empty="Alle Standorte" onChange={setLocationId} />}
             {locationName && role === "partner" && <span className="font-semibold">{locationName}</span>}
-            <SelectRecord label="Kalender" options={calendars.filter((item) => item.is_active)}
+            <SelectRecord label="Kalender" options={calendars}
               value={calendarFilter} empty="Alle Kalender" onChange={setCalendarFilter} />
             <SelectRecord label="Raum" options={rooms} value={roomFilter} empty="Alle Räume" onChange={setRoomFilter} />
-            <button className="btn btn-secondary" onClick={openManagement}>Verwaltung</button>
+            <button className="btn btn-secondary" onClick={() => openManagement()}>Verwaltung</button>
           </div>
           {error && <p role="alert" className="text-error mb-4">{error}</p>}
           <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
@@ -1624,8 +1667,8 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
         />
       </Modal>
 
-      <Modal isOpen={management} onClose={() => setManagement(false)} title="Verwaltung" wide>
-        <CalendarManagement api={api} reload={loadManagement} participants={participants} locations={locations}
+      <Modal isOpen={Boolean(management)} onClose={() => setManagement(null)} title="Verwaltung" wide>
+        <CalendarManagement key={management?.section + ":" + management?.source} initialSection={management?.section} sourceCalendar={management?.source} api={api} reload={loadManagement} participants={participants} locations={locations}
           catalogs={{ rooms, calendars, programs, ...(role === "admin" ? { locations, partners } : {}) }} />
       </Modal>
 

@@ -21,7 +21,7 @@ Der Kalender ist unter http://localhost:3000 erreichbar. Bei einem anderen Port 
 
 - Administratoren verwalten alle Standorte. Administratorenkonten werden über die Kommandozeile angelegt.
 - Partner verwalten die Kalenderdaten ihres zugeordneten Standorts. Administratoren legen Partnerkonten unter **Verwaltung → Partnerkonten** an.
-- Dozenten sehen ihre eigenen Termine in einer Tages- und Wochenansicht. Die E-Mail und das Passwort für den Zugang können im Dozentenformular des jeweiligen Standorts hinterlegt werden.
+- Dozenten sehen ihre eigenen Termine in einer Tages- und Wochenansicht. Die E-Mail und das Passwort für den Zugang können im Dozentenformular des jeweiligen Standorts hinterlegt werden. Leeren des E-Mail-Felds entzieht den Zugang und beendet bestehende Sitzungen.
 
 Passwörter werden gehasht. Sitzungen laufen nach zwölf Stunden ab. Geänderte oder deaktivierte Partnerkonten verlieren ihre bisherigen Sitzungen.
 
@@ -46,7 +46,7 @@ Räume und Kalender werden unter **Verwaltung** angelegt. Kalender lassen sich a
 
 Bei **Serientermine** erhält jeder gewählte Wochentag eine eigene Startzeit. Die Vorschau zeigt Konflikte und erlaubt die Auswahl der zu speichernden Termine. PostgreSQL verhindert Überschneidungen pro Teilnehmer, Dozent und Raum.
 
-Für reine Slot-Vorschläge ist kein KI-Schlüssel erforderlich. Mit `OPENAI_API_KEY` kann die Serveranwendung Freitextbefehle interpretieren, verfügbare Termine priorisieren und Lehrplantext aufbereiten.
+Die manuelle KI-Planung berechnet die Terminanzahl anhand der Termine pro Woche, einer ausdrücklich angegebenen Anzahl oder des UE-Budgets. Für reine Slot-Vorschläge ist kein KI-Schlüssel erforderlich. Mit `OPENAI_API_KEY` kann die Serveranwendung Freitextbefehle interpretieren, verfügbare Termine priorisieren und Lehrplantext aufbereiten.
 
 ## Prüfen
 
@@ -57,6 +57,8 @@ npm run build
 ```
 
 Die HTTP-Integrationstests benötigen eine laufende Anwendung mit einer Testdatenbank. `CALENDAR_TEST_URL` aktiviert die Tests für anonymen Zugriff. Für die Tests mit Anmeldung zusätzlich `CALENDAR_TEST_EMAIL` und `CALENDAR_TEST_PASSWORD` eines eigens angelegten Testkontos setzen.
+
+Für einen Test der Freitext-Integration ohne externe Aufrufe die gebaute Anwendung mit `OPENAI_API_KEY=local-only-stub node --import ./tests/fixtures/openai-stub.mjs node_modules/next/dist/bin/next start` starten. Danach die HTTP-Tests mit `CALENDAR_TEST_OPENAI_STUB=1 npm test` ausführen.
 
 ## Vercel und Neon
 

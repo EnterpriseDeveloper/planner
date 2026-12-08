@@ -1,5 +1,4 @@
 import { hashPassword } from "better-auth/crypto";
-import type { z } from "zod";
 import type { Prisma } from "../generated/prisma/client";
 import { getDb } from "./db";
 import { HttpError, json, readBody } from "./http";
@@ -43,9 +42,17 @@ export async function handlePartners(request: Request, id?: string) {
     return json({ message: "Partner gelöscht" });
   }
   if ((request.method === "POST" && !id) || (request.method === "PUT" && id)) {
-    const { password, ...data }: z.infer<typeof partner> = await readBody(request, partner);
+    const { password, ...data } = id
+      ? await readBody(request, partner.partial())
+      : await readBody(request, partner);
     const hash = password ? await hashPassword(password) : undefined;
-    const user = await db.$transaction((tx) => writeCredential(tx, { ...data, ...where }, hash, id));
+    const user = await db.$transaction(async (tx) => {
+      const current = id
+        ? await tx.user.findUniqueOrThrow({ where: { id, ...where }, select: staffFields })
+        : undefined;
+      const merged = partner.omit({ password: true }).parse({ ...current, ...data });
+      return writeCredential(tx, { ...merged, ...where }, hash, id);
+    });
     return json(user, id ? 200 : 201);
   }
   throw new HttpError(405, "Methode nicht erlaubt");
