@@ -56,3 +56,24 @@ test("rejects orphaned references and overlaps before touching PostgreSQL", asyn
       error.message.includes("missing participants") && error.message.includes("overlap"));
   });
 });
+
+test("imports locations and room assignments and rejects mismatched sites", async () => {
+  const locationId = "199c68df-8924-4ca1-86fe-3f9117b6f21c";
+  const roomId = "7e3fd5fa-7fc8-4451-b4c7-ea69335e130f";
+  const { lecturer_id, calendar_id, participant_id, ...appointment } = event;
+  const otherId = "8f356e2a-a822-4524-93b1-42b471b7867a";
+  await withExport([{ ...appointment, room_id: roomId }, { ...appointment,
+    id: secondId, date: "2030-12-03", location_id: locationId, room_id: roomId }], async (directory) => {
+    await writeFile(join(directory, "locations.json"), JSON.stringify([
+      { id: locationId, name: "Kiel", is_main: true }, { id: otherId, name: "Anderer Standort" },
+    ]));
+    const room = { id: roomId, name: "Raum 1", location_id: locationId };
+    await writeFile(join(directory, "rooms.json"), JSON.stringify([room]));
+    const data = await loadMongoExport(directory);
+    assert.equal(data.locations[0].is_main, true);
+    assert.equal(data.events[0].room_id, roomId);
+    assert.equal(data.events[0].location_id, locationId);
+    await writeFile(join(directory, "rooms.json"), JSON.stringify([{ ...room, location_id: otherId }]));
+    await assert.rejects(loadMongoExport(directory), /room_id references a record at a different location/);
+  });
+});

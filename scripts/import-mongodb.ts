@@ -27,6 +27,8 @@ if (!directory || extra.length || !["--check", "--dry-run", "--apply"].includes(
               if (result.count !== batch.length) throw new Error("Could not verify the inserted row count");
             }
           }
+          await insert(data.locations, (rows) => transaction.location.createMany({ data: rows }));
+          await insert(data.rooms, (rows) => transaction.room.createMany({ data: rows }));
           await insert(data.lecturers, (rows) => transaction.lecturer.createMany({ data: rows }));
           await insert(data.participants, (rows) => transaction.participant.createMany({ data: rows }));
           await insert(data.programs, (rows) => transaction.program.createMany({ data: rows }));

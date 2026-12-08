@@ -3,45 +3,50 @@ import { join } from "node:path";
 import { z } from "zod";
 import { absence, availability, date, eventFields, id, programTopic } from "../src/server/validation.ts";
 
-const uuid = id.transform((value) => value.toLowerCase());
-const reference = z.preprocess((value) => value === "" ? null : value, uuid.nullish());
+const reference = z.preprocess((value) => value === "" ? null : value, id.nullish());
 const createdAt = z.preprocess((value) => {
   if (value && typeof value === "object" && "$date" in value) {
     return typeof value.$date === "number" ? new Date(value.$date) : value.$date;
   }
   return value;
 }, z.union([z.date(), z.iso.datetime({ offset: true }).transform((value) => new Date(value))]).optional());
-const base = { id: uuid, created_at: createdAt };
+const base = { id, created_at: createdAt };
+const scoped = { ...base, location_id: reference };
 const optionalString = z.string().nullish();
 const localDay = z.preprocess((value) => value === "" ? null : value, date.nullish());
 
 const people = {
-  ...base, name: z.string(), notes: optionalString,
+  ...scoped, name: z.string(), notes: optionalString,
   color: z.string().nullish().transform((value) => value ?? undefined),
   availabilities: z.array(availability).nullish().transform((value) => value ?? []),
   unavailabilities: z.array(absence).nullish().transform((value) => value ?? []),
 };
 
 const schemas = {
+  locations: z.object({ ...base, name: z.string(), address: optionalString, is_main: z.boolean().default(false) }),
+  rooms: z.object({
+    ...scoped, name: z.string(), description: optionalString, capacity: z.int32().positive().nullish(),
+    color: people.color, is_active: z.boolean().default(true),
+  }),
   lecturers: z.object(people),
   participants: z.object({ ...people, program_start: localDay, program_end: localDay })
     .refine((item) => !item.program_start || !item.program_end || item.program_start <= item.program_end),
   calendars: z.object({
-    ...base, name: z.string(), description: optionalString,
+    ...scoped, name: z.string(), description: optionalString,
     color: people.color, participant_id: reference, is_active: z.boolean().default(true),
   }),
   programs: z.object({
-    ...base, name: z.string(), description: optionalString, raw_content: optionalString,
+    ...scoped, name: z.string(), description: optionalString, raw_content: optionalString,
     topics: z.array(programTopic).nullish().transform((value) => value ?? []),
     total_ue: z.int32().nonnegative().default(0),
   }),
   events: eventFields.extend({
-    ...base, title: z.string(), topic: optionalString, notes: optionalString,
-    participant_id: reference, lecturer_id: reference, calendar_id: reference,
+    ...scoped, title: z.string(), topic: optionalString, notes: optionalString,
+    participant_id: reference, lecturer_id: reference, calendar_id: reference, room_id: reference,
   }).refine((item) => item.start_time < item.end_time, "The end must be after the start"),
 };
 
-export const collections = ["lecturers", "participants", "programs", "calendars", "events"] as const;
+export const collections = ["locations", "lecturers", "participants", "programs", "calendars", "rooms", "events"] as const;
 
 export type MongoExport = { [K in keyof typeof schemas]: z.output<(typeof schemas)[K]>[] };
 
@@ -57,8 +62,9 @@ function normalizeNumbers(value: unknown): unknown {
   return Object.fromEntries(entries.map(([field, item]) => [field, normalizeNumbers(item)]));
 }
 
-async function readCollection<T>(file: string, schema: z.ZodType<T>): Promise<T[]> {
-  const input = (await readFile(file, "utf8").catch(() => {
+async function readCollection<T>(file: string, schema: z.ZodType<T>, optional = false): Promise<T[]> {
+  const input = (await readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (optional && error.code === "ENOENT") return "";
     throw new Error("Cannot read export file " + file);
   })).trim();
   if (!input) return [];
@@ -77,36 +83,89 @@ async function readCollection<T>(file: string, schema: z.ZodType<T>): Promise<T[
   });
 }
 
+type ScopedRecord = { id: string; location_id?: string | null };
+type ScopedCollection = Exclude<keyof MongoExport, "locations">;
+
 function checkLinks(data: MongoExport) {
-  const ids = new Map<string, Set<string>>();
+  const ids = new Map<string, Map<string, ScopedRecord>>();
   const errors: string[] = [];
   for (const collection of collections) {
-    const unique = new Set<string>();
+    const unique = new Map<string, ScopedRecord>();
     for (const record of data[collection]) {
       if (unique.has(record.id)) errors.push(collection + ": duplicate id " + record.id);
-      unique.add(record.id);
+      unique.set(record.id, record);
     }
     ids.set(collection, unique);
   }
 
-  function checkReference(recordId: string, field: string, referenceId: string | null | undefined, target: string) {
-    if (referenceId && !ids.get(target)?.has(referenceId)) {
-      errors.push(recordId + ": " + field + " references missing " + target + " UUID " + referenceId);
+  if (data.locations.filter((location) => location.is_main).length > 1) {
+    errors.push("Only one location can be the main location.");
+  }
+  for (const [collection, records] of ids) {
+    if (collection === "locations") continue;
+    for (const item of records.values()) {
+      if (item.location_id && !ids.get("locations")?.has(item.location_id)) {
+        errors.push(item.id + ": location_id references missing locations UUID " + item.location_id);
+      }
     }
   }
 
-  for (const item of data.calendars) checkReference(item.id, "participant_id", item.participant_id, "participants");
+  const links: { record: ScopedRecord; field: string; linked: ScopedRecord }[] = [];
+  const neighbors = new Map<ScopedRecord, ScopedRecord[]>();
+  function connect(record: ScopedRecord, field: string, referenceId: string | null | undefined, target: ScopedCollection) {
+    if (!referenceId) return;
+    const linked = ids.get(target)?.get(referenceId);
+    if (!linked) {
+      errors.push(record.id + ": " + field + " references missing " + target + " UUID " + referenceId);
+      return;
+    }
+    links.push({ record, field, linked });
+    for (const [source, peer] of [[record, linked], [linked, record]]) {
+      const current = neighbors.get(source);
+      if (current) current.push(peer);
+      else neighbors.set(source, [peer]);
+    }
+  }
+
+  for (const item of data.calendars) connect(item, "participant_id", item.participant_id, "participants");
   const bookings = new Map<string, MongoExport["events"]>();
   for (const item of data.events) {
-    checkReference(item.id, "lecturer_id", item.lecturer_id, "lecturers");
-    checkReference(item.id, "participant_id", item.participant_id, "participants");
-    checkReference(item.id, "calendar_id", item.calendar_id, "calendars");
-    for (const field of ["lecturer_id", "participant_id"] as const) {
+    connect(item, "lecturer_id", item.lecturer_id, "lecturers");
+    connect(item, "participant_id", item.participant_id, "participants");
+    connect(item, "calendar_id", item.calendar_id, "calendars");
+    connect(item, "room_id", item.room_id, "rooms");
+    for (const field of ["lecturer_id", "participant_id", "room_id"] as const) {
       if (!item[field]) continue;
       const key = [field, item[field], item.date].join(":");
       const booked = bookings.get(key) ?? [];
       booked.push(item);
       bookings.set(key, booked);
+    }
+  }
+
+  // Legacy series/copy routes sometimes omitted location_id. Recover it when
+  // all linked records agree. Never move a record that already has a location.
+  const visited = new Set<ScopedRecord>();
+  for (const root of neighbors.keys()) {
+    if (visited.has(root)) continue;
+    const connected = [root];
+    visited.add(root);
+    for (let index = 0; index < connected.length; index++) {
+      for (const peer of neighbors.get(connected[index]) ?? []) {
+        if (visited.has(peer)) continue;
+        visited.add(peer);
+        connected.push(peer);
+      }
+    }
+    const explicit = new Set(connected.flatMap((item) => item.location_id ? [item.location_id] : []));
+    if (explicit.size === 1) {
+      const [location_id] = explicit;
+      for (const item of connected) item.location_id ??= location_id;
+    }
+  }
+  for (const { record, field, linked } of links) {
+    if ((record.location_id ?? null) !== (linked.location_id ?? null)) {
+      errors.push(record.id + ": " + field + " references a record at a different location");
     }
   }
 
@@ -124,15 +183,17 @@ function checkLinks(data: MongoExport) {
 }
 
 export async function loadMongoExport(directory: string): Promise<MongoExport> {
-  const load = <T>(name: string, schema: z.ZodType<T>) => readCollection(join(directory, name + ".json"), schema);
-  const [lecturers, participants, programs, calendars, events] = await Promise.all([
+  const load = <T>(name: string, schema: z.ZodType<T>, optional = false) => readCollection(join(directory, name + ".json"), schema, optional);
+  const [locations, rooms, lecturers, participants, programs, calendars, events] = await Promise.all([
+    load("locations", schemas.locations, true),
+    load("rooms", schemas.rooms, true),
     load("lecturers", schemas.lecturers),
     load("participants", schemas.participants),
     load("programs", schemas.programs),
     load("calendars", schemas.calendars),
     load("events", schemas.events),
   ]);
-  const data = { lecturers, participants, programs, calendars, events };
+  const data = { locations, rooms, lecturers, participants, programs, calendars, events };
   checkLinks(data);
   return data;
 }

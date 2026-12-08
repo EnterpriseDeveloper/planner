@@ -17,9 +17,13 @@ npm run dev
 
 Der Kalender ist unter http://localhost:3000 erreichbar. Bei einem anderen Port oder Host muss `BETTER_AUTH_URL` der aufgerufenen URL entsprechen.
 
-### Mitarbeiterkonten
+### Rollen und Standorte
 
-Jedes angelegte Konto hat Zugriff auf den gemeinsamen Kalender. Konten werden über die Kommandozeile angelegt. Passwörter werden gehasht, Sitzungen laufen nach zwölf Stunden ab.
+- Administratoren verwalten alle Standorte. Administratorenkonten werden über die Kommandozeile angelegt.
+- Partner verwalten die Kalenderdaten ihres zugeordneten Standorts. Administratoren legen Partnerkonten unter **Verwaltung → Partnerkonten** an.
+- Dozenten sehen ihre eigenen Termine in einer Tages- und Wochenansicht. Die E-Mail und das Passwort für den Zugang können im Dozentenformular des jeweiligen Standorts hinterlegt werden.
+
+Passwörter werden gehasht. Sitzungen laufen nach zwölf Stunden ab. Geänderte oder deaktivierte Partnerkonten verlieren ihre bisherigen Sitzungen.
 
 Für den Befehl müssen `CALENDAR_USER_EMAIL`, `CALENDAR_USER_NAME` und `CALENDAR_USER_PASSWORD` gesetzt sein. Beispiel in Bash mit verdeckter Passworteingabe und mindestens 14 Zeichen.
 
@@ -36,7 +40,13 @@ Zum Entziehen des Zugriffs das Konto samt Sitzungen entfernen.
 CALENDAR_USER_EMAIL=team@example.com npm run auth:revoke-user
 ```
 
-Für reine Slot-Vorschläge ist kein KI-Schlüssel erforderlich. Mit `OPENAI_API_KEY` kann die Serveranwendung OpenAI zur Auswahl verfügbarer Termine und zur Aufbereitung von Lehrplänen verwenden.
+Unter **Verwaltung → Standorte** weist die Aktion **Bestehende Einträge dem Hauptstandort zuordnen** alle Einträge ohne Standort dem Hauptstandort zu. Falls erforderlich, legt sie dafür **BAK Zentrale-Kiel** an. Einträge mit bestehender Zuordnung behalten ihren Standort.
+
+Räume und Kalender werden unter **Verwaltung** angelegt. Kalender lassen sich ausblenden und Termine in einen anderen Kalender am selben Standort kopieren. Eine Kopie am gleichen Tag übernimmt Zeiten und Inhalte. Beim Kopieren mit Datumsverschiebung können Teilnehmer, Dozenten und Räume übernommen werden, sofern die Zielzeiten frei sind.
+
+Bei **Serientermine** erhält jeder gewählte Wochentag eine eigene Startzeit. Die Vorschau zeigt Konflikte und erlaubt die Auswahl der zu speichernden Termine. PostgreSQL verhindert Überschneidungen pro Teilnehmer, Dozent und Raum.
+
+Für reine Slot-Vorschläge ist kein KI-Schlüssel erforderlich. Mit `OPENAI_API_KEY` kann die Serveranwendung Freitextbefehle interpretieren, verfügbare Termine priorisieren und Lehrplantext aufbereiten.
 
 ## Prüfen
 
@@ -58,19 +68,19 @@ Die HTTP-Integrationstests benötigen eine laufende Anwendung mit einer Testdate
 
 ## Bestehende Daten aus MongoDB übernehmen
 
-Die fünf Sammlungen mit MongoDB Database Tools exportieren. Die folgenden Befehle erwarten eine geschützte MongoDB-Konfigurationsdatei mit den Zugangsdaten und dem Datenbanknamen in der URI.
+Die Sammlungen mit MongoDB Database Tools exportieren. Die folgenden Befehle erwarten eine geschützte MongoDB-Konfigurationsdatei mit den Zugangsdaten und dem Datenbanknamen in der URI.
 
 ```sh
 umask 077
 mkdir -p /path/to/private/calendar-export
-for collection in lecturers participants calendars programs events; do
+for collection in locations rooms lecturers participants calendars programs events; do
   mongoexport --config=/path/to/private/mongoexport.yml \
     --collection="$collection" --jsonFormat=relaxed \
     --out="/path/to/private/calendar-export/$collection.json"
 done
 ```
 
-Der Import liest NDJSON oder JSON-Arrays und verwendet die fachlichen UUIDs aus `id`. Auch leere Sammlungen benötigen eine Exportdatei. Die Exporte enthalten personenbezogene Daten und gehören außerhalb des Repositories.
+Der Import liest NDJSON oder JSON-Arrays und verwendet die fachlichen UUIDs aus `id`. Die fünf ursprünglichen Sammlungen benötigen auch im leeren Zustand eine Exportdatei. `locations.json` und `rooms.json` sind für ältere Exporte ohne Standort- oder Raumdaten optional. Bei fehlenden Standortfeldern übernimmt der Import eine eindeutige Zuordnung aus den verknüpften Datensätzen. Widersprüchliche Zuordnungen und doppelte Buchungen müssen vor dem Import bereinigt werden. Die Exporte enthalten personenbezogene Daten und gehören außerhalb des Repositories.
 
 ```sh
 npm run db:import-mongodb -- /path/to/private/calendar-export --check
@@ -79,9 +89,9 @@ npm run db:import-mongodb -- /path/to/private/calendar-export --dry-run
 npm run db:import-mongodb -- /path/to/private/calendar-export --apply
 ```
 
-`--check` prüft IDs, Referenzen, Zeitfelder und Terminüberschneidungen ohne Datenbank. `--dry-run` prüft zusätzlich die PostgreSQL-Constraints und rollt alle Änderungen zurück. `--apply` schreibt alle fünf Sammlungen in einer Transaktion und gibt die Anzahl je Sammlung aus. Vorhandene Datensätze werden nicht überschrieben; bei doppelten UUIDs oder Konflikten wird der gesamte Import abgebrochen. Die Verbindung richtet sich nach `DATABASE_URL_UNPOOLED` oder `DATABASE_URL`. Der Import verarbeitet den Export im Arbeitsspeicher.
+`--check` prüft IDs, Referenzen, Zeitfelder und Terminüberschneidungen ohne Datenbank. `--dry-run` prüft zusätzlich die PostgreSQL-Constraints und rollt alle Änderungen zurück. `--apply` schreibt alle bereitgestellten Sammlungen in einer Transaktion und gibt die Anzahl je Sammlung aus. Vorhandene Datensätze werden nicht überschrieben; bei doppelten UUIDs oder Konflikten wird der gesamte Import abgebrochen. Die Verbindung richtet sich nach `DATABASE_URL_UNPOOLED` oder `DATABASE_URL`. Der Import verarbeitet den Export im Arbeitsspeicher.
 
-Zuerst mit einer separaten Testdatenbank prüfen. Für den finalen Wechsel MongoDB sichern, Schreibvorgänge pausieren und alle Sammlungen erneut exportieren. Nach dem Import die Anzahlen und Stichproben mit der Quelle vergleichen. Mitarbeiterkonten werden weiterhin separat angelegt.
+Zuerst mit einer separaten Testdatenbank prüfen. Für den finalen Wechsel MongoDB sichern, Schreibvorgänge pausieren und alle Sammlungen erneut exportieren. Nach dem Import die Anzahlen und Stichproben mit der Quelle vergleichen. Administrator-, Partner- und Dozentenzugänge werden separat angelegt. Die Passwort-Hashes aus MongoDB bleiben in der Quelle.
 
 ## Genehmigte Unterrichtseinheiten
 
