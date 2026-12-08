@@ -1,9 +1,12 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import styles from "@/app/login/login.module.css";
 
 export function LoginForm() {
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [error, setError] = useState("");
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
@@ -34,17 +37,17 @@ export function LoginForm() {
   }
 
   return (
-    <form method="post" className="space-y-4" onSubmit={signIn}>
-      <div>
-        <label className="form-label" htmlFor="email">E-Mail-Adresse</label>
-        <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} className="form-input" />
+    <form method="post" className={styles.form} onSubmit={signIn}>
+      <div className={styles.field}>
+        <label htmlFor="email">E-Mail-Adresse</label>
+        <input id="email" name="email" type="email" autoComplete="username" required maxLength={254} />
       </div>
-      <div>
-        <label className="form-label" htmlFor="password">Passwort</label>
-        <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} className="form-input" />
+      <div className={styles.field}>
+        <label htmlFor="password">Passwort</label>
+        <input id="password" name="password" type="password" autoComplete="current-password" required maxLength={128} />
       </div>
-      {error && <p role="alert" className="text-sm text-error">{error}</p>}
-      <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      <button type="submit" className={styles.submit} disabled={!ready || busy}>
         {busy ? "Anmeldung läuft …" : "Anmelden"}
       </button>
     </form>

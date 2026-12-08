@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 export const date = z.iso.date();
-const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
-export const id = z.uuid();
-const nullableId = z.preprocess((value) => value === "" ? null : value, id.nullish());
+export const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+export const id = z.uuid().transform((value) => value.toLowerCase());
+export const nullableId = z.preprocess((value) => value === "" ? null : value, id.nullish());
 const optionalDate = z.preprocess((value) => value === "" ? null : value, date.nullish());
 const name = z.string().trim().min(1).max(240);
 const text = z.string().max(8000).nullish();
@@ -25,9 +25,14 @@ export const absence = z.object({
   Boolean(value.date) !== (value.day_of_week != null)
 ), "Ungültige Abwesenheit");
 
+export const email = z.email().max(254).transform((value) => value.toLowerCase());
+export const password = z.string().min(14).max(128);
+
 export const lecturer = z.object({
   name, color, notes: text, unavailabilities: z.array(absence).max(500).optional(),
 });
+
+export const lecturerWithLogin = lecturer.extend({ email: email.optional(), password: password.optional() });
 
 export const participant = lecturer.extend({
   program_start: optionalDate,
@@ -35,7 +40,10 @@ export const participant = lecturer.extend({
 }).refine((value) => !value.program_start || !value.program_end || value.program_start <= value.program_end,
   "Das Ende der Maßnahme liegt vor ihrem Beginn");
 
-export const calendar = z.object({ name, description: text, color, participant_id: nullableId });
+export const calendar = z.object({ name, description: text, color, participant_id: nullableId, is_active: z.boolean().optional() });
+export const room = z.object({ name, description: text, color, capacity: z.number().int().positive().max(10000).nullish(), is_active: z.boolean().optional() });
+export const location = z.object({ name, address: text, is_main: z.boolean().optional() });
+export const partner = z.object({ name, email, password: password.optional(), location_id: id, is_active: z.boolean().optional() });
 
 export const eventFields = z.object({
   ...hours,
@@ -46,6 +54,7 @@ export const eventFields = z.object({
   lecturer_id: nullableId,
   participant_id: nullableId,
   calendar_id: nullableId,
+  room_id: nullableId,
 });
 
 export const event = eventFields.refine((value) => value.start_time < value.end_time,
@@ -68,6 +77,10 @@ export const schedule = z.object({
   participant_id: id,
   lecturer_id: nullableId,
   program_id: nullableId,
+  calendar_id: nullableId,
+  room_id: nullableId,
+  earliest_start: time.optional(),
+  latest_end: time.optional(),
   lecturer_ids: z.array(id).max(25).optional(),
   duration_minutes: z.number().int().min(1).max(480).default(60),
   sessions_count: z.number().int().min(1).max(250).default(1),
@@ -76,6 +89,7 @@ export const schedule = z.object({
   curriculum_text: z.string().max(30_000).nullish(),
   approved_ue: z.number().int().positive().max(2500).optional(),
 }).refine((value) => {
+  if (value.earliest_start && value.latest_end && value.earliest_start >= value.latest_end) return false;
   if (value.lecturer_id && value.lecturer_ids?.length) return false;
   const days = (Date.parse(value.end_date) - Date.parse(value.start_date)) / 86_400_000;
   return days >= 0 && days <= 366;

@@ -17,36 +17,49 @@ model Lecturer {
   created_at       DateTime @default(now()) @db.Timestamptz(3)
   events           Event[]
 
+  location_id String?   @db.Uuid
+  location    Location? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  user        User?
+
+  @@index([location_id])
   @@map("lecturers")
 }
 
 model Participant {
-  id               String   @id @default(uuid()) @db.Uuid
+  id               String     @id @default(uuid()) @db.Uuid
   name             String
-  color            String   @default("#EC4899")
-  availabilities   Json     @default("[]")
-  unavailabilities Json     @default("[]")
+  color            String     @default("#EC4899")
+  availabilities   Json       @default("[]")
+  unavailabilities Json       @default("[]")
   program_start    String?
   program_end      String?
   notes            String?
-  created_at       DateTime @default(now()) @db.Timestamptz(3)
+  created_at       DateTime   @default(now()) @db.Timestamptz(3)
   events           Event[]
   calendars        Calendar[]
 
+  location_id String?   @db.Uuid
+  location    Location? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+
+  @@index([location_id])
   @@map("participants")
 }
 
 model Calendar {
-  id             String      @id @default(uuid()) @db.Uuid
+  id             String       @id @default(uuid()) @db.Uuid
   name           String
   description    String?
-  color          String      @default("#4F46E5")
-  is_active      Boolean     @default(true)
-  created_at     DateTime    @default(now()) @db.Timestamptz(3)
-  participant_id String?     @db.Uuid
+  color          String       @default("#4F46E5")
+  is_active      Boolean      @default(true)
+  created_at     DateTime     @default(now()) @db.Timestamptz(3)
+  participant_id String?      @db.Uuid
   participant    Participant? @relation(fields: [participant_id], references: [id], onDelete: SetNull)
   events         Event[]
 
+  location_id String?   @db.Uuid
+  location    Location? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+
+  @@index([location_id])
   @@index([participant_id])
   @@map("calendars")
 }
@@ -67,6 +80,13 @@ model Event {
   participant    Participant? @relation(fields: [participant_id], references: [id], onDelete: SetNull)
   calendar       Calendar?    @relation(fields: [calendar_id], references: [id], onDelete: SetNull)
 
+  location_id String?   @db.Uuid
+  location    Location? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  room_id     String?   @db.Uuid
+  room        Room?     @relation(fields: [room_id], references: [id], onDelete: SetNull)
+
+  @@index([room_id, date])
+  @@index([location_id])
   @@index([date, start_time])
   @@index([lecturer_id, date])
   @@index([participant_id, date])
@@ -83,7 +103,50 @@ model Program {
   total_ue    Int      @default(0)
   created_at  DateTime @default(now()) @db.Timestamptz(3)
 
+  location_id String?   @db.Uuid
+  location    Location? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+
+  @@index([location_id])
   @@map("programs")
+}
+
+model Location {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  address      String?
+  is_main      Boolean       @default(false)
+  created_at   DateTime      @default(now()) @db.Timestamptz(3)
+  lecturers    Lecturer[]
+  participants Participant[]
+  calendars    Calendar[]
+  events       Event[]
+  programs     Program[]
+  rooms        Room[]
+  users        User[]
+
+  @@map("locations")
+}
+
+model Room {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  capacity    Int?
+  description String?
+  color       String    @default("#8B5CF6")
+  is_active   Boolean   @default(true)
+  created_at  DateTime  @default(now()) @db.Timestamptz(3)
+  location_id String?   @db.Uuid
+  location    Location? @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  events      Event[]
+
+  @@index([location_id])
+  @@map("rooms")
+}
+
+enum CalendarRole {
+  admin
+  partner
+  lecturer
 }
 
 model User {
@@ -97,6 +160,15 @@ model User {
   sessions      Session[]
   accounts      Account[]
 
+  role             CalendarRole @default(admin)
+  is_active        Boolean      @default(true)
+  session_revision Int          @default(0)
+  location_id      String?      @db.Uuid
+  location         Location?    @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  lecturer_id      String?      @unique @db.Uuid
+  lecturer         Lecturer?    @relation(fields: [lecturer_id], references: [id], onDelete: Cascade)
+
+  @@index([location_id])
   @@map("auth_users")
 }
 
@@ -117,20 +189,20 @@ model Session {
 }
 
 model Account {
-  id                     String    @id @default(uuid())
-  accountId              String
-  providerId             String
-  userId                 String
-  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken            String?
-  refreshToken           String?
-  idToken                String?
-  accessTokenExpiresAt   DateTime? @db.Timestamptz(3)
-  refreshTokenExpiresAt  DateTime? @db.Timestamptz(3)
-  scope                  String?
-  password               String?
-  createdAt              DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt              DateTime  @updatedAt @db.Timestamptz(3)
+  id                    String    @id @default(uuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
   @@unique([providerId, accountId])
   @@index([userId])

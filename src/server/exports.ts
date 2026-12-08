@@ -1,3 +1,4 @@
+import type { Scope } from "./access";
 import ExcelJS from "exceljs";
 import { renderSchedulePdf, schedulePdfFilename } from "./pdf-schedule";
 import { getDb } from "./db";
@@ -36,10 +37,10 @@ async function excel(rows: Row[], totalMinutes: number) {
   return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
 
-export async function exportSchedule(request: Request, format: string) {
+export async function exportSchedule(request: Request, scope: Scope, format: string) {
   if (format !== "pdf" && format !== "excel") throw new HttpError(404, "Format nicht gefunden");
   const db = getDb();
-  const where = eventFilter(request);
+  const where = eventFilter(request, scope);
   const events = await db.event.findMany({
     where,
     include: { lecturer: { select: { name: true } }, participant: { select: { name: true } } },
@@ -65,10 +66,10 @@ export async function exportSchedule(request: Request, format: string) {
     const participantId = params.get("participant_id");
     const lecturerId = params.get("lecturer_id");
     const participant = participantId
-      ? await db.participant.findUnique({ where: { id: participantId }, select: { name: true } })
+      ? await db.participant.findUnique({ where: { id: participantId, ...scope }, select: { name: true } })
       : null;
     const lecturer = !participant && lecturerId
-      ? await db.lecturer.findUnique({ where: { id: lecturerId }, select: { name: true } })
+      ? await db.lecturer.findUnique({ where: { id: lecturerId, ...scope }, select: { name: true } })
       : null;
     const person = participant ?? lecturer;
     const start = params.get("start_date");

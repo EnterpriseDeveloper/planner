@@ -8,12 +8,12 @@ export function toMinutes(time: string) {
   return hours * 60 + minutes;
 }
 
-function clock(minutes: number) {
+export function clock(minutes: number) {
   return [Math.floor(minutes / 60), minutes % 60]
     .map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-export function suggestSlots({ startDate, endDate, duration, blocked, booked, participantHours = [], lecturerHours }: {
+export function suggestSlots({ startDate, endDate, duration, blocked, booked, participantHours = [], lecturerHours, earliestStart, latestEnd }: {
   startDate: string;
   endDate: string;
   duration: number;
@@ -21,6 +21,8 @@ export function suggestSlots({ startDate, endDate, duration, blocked, booked, pa
   booked: Slot[];
   participantHours?: WeeklyHours[];
   lecturerHours?: WeeklyHours[];
+  earliestStart?: string;
+  latestEnd?: string;
 }): Slot[] {
   if (!Number.isInteger(duration) || duration < 1 || duration > 480) {
     throw new RangeError("Ungültige Termindauer");
@@ -43,8 +45,8 @@ export function suggestSlots({ startDate, endDate, duration, blocked, booked, pa
         ...blocked.filter((item) => item.date ? item.date === date : item.day_of_week === weekday),
         ...booked.filter((item) => item.date === date),
       ];
-      const opening = Math.max(toMinutes(participant.start_time), lecturer ? toMinutes(lecturer.start_time) : 0);
-      const closing = Math.min(toMinutes(participant.end_time), lecturer ? toMinutes(lecturer.end_time) : 1440);
+      const opening = Math.max(toMinutes(participant.start_time), lecturer ? toMinutes(lecturer.start_time) : 0, earliestStart ? toMinutes(earliestStart) : 0);
+      const closing = Math.min(toMinutes(participant.end_time), lecturer ? toMinutes(lecturer.end_time) : 1440, latestEnd ? toMinutes(latestEnd) : 1440);
       for (let start = opening; start + duration <= closing; start += 60) {
         const finish = start + duration;
         if (!unavailable.some((item) => start < toMinutes(item.end_time) && finish > toMinutes(item.start_time))) {

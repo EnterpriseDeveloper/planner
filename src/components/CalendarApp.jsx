@@ -1,7 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import axios from "axios";
+import Image from "next/image";
+import CalendarManagement, { SelectRecord } from "./CalendarManagement";
+import SeriesPlanner from "./SeriesPlanner";
+import CalendarTimeline from "./CalendarTimeline";
+import { calendarDate, readCalendarDate } from "./calendar-date";
 import { SignOutButton } from "./SignOutButton";
 import {
   Calendar as CalendarIcon,
@@ -21,27 +26,14 @@ import {
   User,
   CalendarDays,
   LayoutGrid,
-  List,
-  FileUp
+  List
 } from "lucide-react";
 
 const API = "/api";
 
-function calendarDate(date) {
-  const local = [date.getFullYear(), date.getMonth() + 1, date.getDate()];
-  return local.map((part) => String(part).padStart(2, "0")).join("-");
-}
-
-function readCalendarDate(value) {
-  return new Date(value + "T12:00:00");
-}
-
 function apiError(error, fallback) {
   return error?.response?.data?.detail || fallback;
 }
-
-// Logo URL
-const LOGO_URL = "https://customer-assets.emergentagent.com/job_deutsch-coach-5/artifacts/j2lnfdcn_logo%20NN.JPG";
 
 // Days of week in German
 const DAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -59,31 +51,9 @@ const COLORS = [
   '#14B8A6', '#06B6D4', '#0EA5E9', '#3B82F6'
 ];
 
-// API functions
-const api = {
-  getLecturers: () => axios.get(`${API}/lecturers`),
-  createLecturer: (data) => axios.post(`${API}/lecturers`, data),
-  updateLecturer: (id, data) => axios.put(`${API}/lecturers/${id}`, data),
-  deleteLecturer: (id) => axios.delete(`${API}/lecturers/${id}`),
-
-  getParticipants: () => axios.get(`${API}/participants`),
-  createParticipant: (data) => axios.post(`${API}/participants`, data),
-  updateParticipant: (id, data) => axios.put(`${API}/participants/${id}`, data),
-  deleteParticipant: (id) => axios.delete(`${API}/participants/${id}`),
-  getParticipantEvents: (id, params) => axios.get(`${API}/participants/${id}/events`, { params }),
-
-  getCalendars: () => axios.get(`${API}/calendars`),
-  createCalendar: (data) => axios.post(`${API}/calendars`, data),
-
-  getEvents: (params) => axios.get(`${API}/events`, { params }),
-  createEvent: (data) => axios.post(`${API}/events`, data),
-  updateEvent: (id, data) => axios.put(`${API}/events/${id}`, data),
-  deleteEvent: (id) => axios.delete(`${API}/events/${id}`),
-
-  getPrograms: () => axios.get(`${API}/programs`),
-  getAISuggestions: (data) => axios.post(`${API}/ai/schedule-suggestions`, data),
-  bulkCreateEvents: (data) => axios.post(`${API}/ai/bulk-create-events`, data),
-};
+function makeApi(locationId) {
+  return axios.create({ baseURL: API, params: locationId ? { location_id: locationId } : {} });
+}
 
 // Modal Component
 const Modal = ({ isOpen, onClose, title, children, wide }) => {
@@ -98,7 +68,7 @@ const Modal = ({ isOpen, onClose, title, children, wide }) => {
       >
         <div className="flex justify-between items-center p-6 border-b border-border">
           <h2 className="text-xl font-heading font-bold">{title}</h2>
-          <button onClick={onClose} className="btn-ghost p-2 rounded-full" data-testid="modal-close-btn">
+          <button onClick={onClose} aria-label="Schließen" className="btn-ghost p-2 rounded-full" data-testid="modal-close-btn">
             <X size={20} />
           </button>
         </div>
@@ -227,12 +197,25 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
     name: lecturer?.name || '',
     color: lecturer?.color || COLORS[0],
     unavailabilities: lecturer?.unavailabilities || [],
-    notes: lecturer?.notes || ''
+    notes: lecturer?.notes || '',
+    email: lecturer?.user?.email || '',
+    password: ''
   });
+
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await onSave(form);
+    setSaving(true);
+    setError("");
+    try {
+      await onSave({ ...form, email: form.email || undefined, password: form.password || undefined });
+    } catch (error) {
+      setError(apiError(error, "Dozent konnte nicht gespeichert werden."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -272,13 +255,28 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
           placeholder="Notizen zum Dozenten..."
         />
       </div>
+      <fieldset className="space-y-3 rounded-lg border border-border p-3">
+        <legend className="form-label">Dozentenzugang (optional)</legend>
+        <label className="form-group">
+          <span className="form-label">E-Mail</span>
+          <input type="email" className="form-input" value={form.email} required={Boolean(form.password)}
+            onChange={(event) => setForm({ ...form, email: event.target.value })} />
+        </label>
+        <label className="form-group">
+          <span className="form-label">{lecturer?.user ? "Neues Passwort" : "Passwort (mind. 14 Zeichen)"}</span>
+          <input type="password" autoComplete="new-password" minLength={14} maxLength={128}
+            required={Boolean(form.email && !lecturer?.user)} className="form-input" value={form.password}
+            onChange={(event) => setForm({ ...form, password: event.target.value })} />
+        </label>
+      </fieldset>
+      {error && <p role="alert" className="text-error">{error}</p>}
       <UnavailabilityEditor
         unavailabilities={form.unavailabilities}
         onChange={unavailabilities => setForm({ ...form, unavailabilities })}
       />
       <div className="flex gap-3 pt-4">
         <button type="button" onClick={onClose} className="btn btn-secondary flex-1">Abbrechen</button>
-        <button type="submit" className="btn btn-primary flex-1"><Check size={18} /> Speichern</button>
+        <button type="submit" disabled={saving} className="btn btn-primary flex-1"><Check size={18} /> Speichern</button>
       </div>
     </form>
   );
@@ -371,7 +369,7 @@ const ParticipantForm = ({ participant, onSave, onClose }) => {
 };
 
 // Participant Detail View (Akte)
-const ParticipantDetailView = ({ participant, onClose }) => {
+const ParticipantDetailView = ({ participant, onClose, api, locationId }) => {
   const [events, setEvents] = useState([]);
   const [stats, setStats] = useState(null);
   const [dateFilter, setDateFilter] = useState({ start: '', end: '' });
@@ -380,17 +378,17 @@ const ParticipantDetailView = ({ participant, onClose }) => {
   const loadEvents = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.getParticipantEvents(participant.id, {
+      const res = await api.get(`participants/${participant.id}/events`, { params: {
         start_date: dateFilter.start || undefined,
         end_date: dateFilter.end || undefined
-      });
+      } });
       setEvents(res.data.events);
       setStats(res.data.statistics);
     } catch (e) {
       console.error('Error loading events:', e);
     }
     setLoading(false);
-  }, [participant.id, dateFilter]);
+  }, [api, participant.id, dateFilter]);
 
   useEffect(() => {
     loadEvents();
@@ -399,6 +397,7 @@ const ParticipantDetailView = ({ participant, onClose }) => {
   const handleExport = (format) => {
     const params = new URLSearchParams();
     params.append('participant_id', participant.id);
+    if (locationId) params.set('location_id', locationId);
     if (dateFilter.start) params.append('start_date', dateFilter.start);
     if (dateFilter.end) params.append('end_date', dateFilter.end);
     window.open(`${API}/export/${format}?${params.toString()}`, '_blank');
@@ -491,7 +490,7 @@ const ParticipantDetailView = ({ participant, onClose }) => {
                 {event.start_time} - {event.end_time}
               </div>
               <div className="flex-1">
-                <div className="font-medium">{event.title}</div>
+                <div className="font-medium">{event.title}{event.room_name && <span className="ml-1 text-xs">· {event.room_name}</span>}</div>
                 {event.topic && <div className="text-xs text-primary">{event.topic}</div>}
               </div>
               <div className="text-sm text-muted-foreground">{event.lecturer_name}</div>
@@ -506,7 +505,7 @@ const ParticipantDetailView = ({ participant, onClose }) => {
 };
 
 // Event Form
-const EventForm = ({ event, lecturers, participants, onSave, onClose, onDelete }) => {
+const EventForm = ({ event, lecturers, participants, calendars, rooms, onSave, onClose, onDelete }) => {
   const isExistingEvent = event && event.id;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -521,13 +520,22 @@ const EventForm = ({ event, lecturers, participants, onSave, onClose, onDelete }
     lecturer_id: event?.lecturer_id || '',
     participant_id: event?.participant_id || '',
     calendar_id: event?.calendar_id || '',
+    room_id: event?.room_id || '',
     notes: event?.notes || '',
     topic: event?.topic || ''
   });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await onSave(form);
+    setIsSaving(true);
+    setSaveError("");
+    try {
+      await onSave(form);
+    } catch (error) {
+      setSaveError(apiError(error, "Termin konnte nicht gespeichert werden."));
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = async () => {
@@ -537,7 +545,13 @@ const EventForm = ({ event, lecturers, participants, onSave, onClose, onDelete }
     }
     if (isExistingEvent && onDelete) {
       setIsDeleting(true);
-      await onDelete(event.id);
+      try {
+        await onDelete(event.id);
+      } catch (error) {
+        setSaveError(apiError(error, "Termin konnte nicht gelöscht werden."));
+      } finally {
+        setIsDeleting(false);
+      }
     }
   };
 
@@ -613,6 +627,10 @@ const EventForm = ({ event, lecturers, participants, onSave, onClose, onDelete }
           ))}
         </select>
       </div>
+      <SelectRecord label="Kalender" value={form.calendar_id} options={calendars}
+        onChange={(calendar_id) => setForm({ ...form, calendar_id })} />
+      <SelectRecord label="Raum" value={form.room_id} options={rooms.filter((room) => room.is_active || room.id === form.room_id)}
+        onChange={(room_id) => setForm({ ...form, room_id })} />
       {form.topic && (
         <div className="form-group">
           <label className="form-label">Thema</label>
@@ -652,33 +670,71 @@ const EventForm = ({ event, lecturers, participants, onSave, onClose, onDelete }
 };
 
 // AI Suggestions Modal - NUR mit Datei-Upload
-const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreateEvents }) => {
+const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendars, rooms, api, onCreateEvents }) => {
   const [form, setForm] = useState({
     participant_id: '',
     program_id: '',
+    calendar_id: '',
+    room_id: '',
+    earliest_start: '',
+    latest_end: '',
+    sessions_count: '',
     approved_ue: '',
     lecturer_ids: [],
     no_lecturer: false,
     ue_per_session: 1,
     start_date: calendarDate(new Date()),
     end_date: calendarDate(new Date(Date.now() + 60*24*60*60*1000)),
-    curriculum_text: '',
-    has_curriculum: false // Ob Lehrplan vorhanden
+    curriculum_text: ''
   });
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   const [suggestionError, setSuggestionError] = useState("");
   const [programs, setPrograms] = useState([]);
+  const [command, setCommand] = useState("");
+  const [commandSummary, setCommandSummary] = useState("");
+
+  async function interpretCommand() {
+    setLoading(true);
+    setSuggestionError("");
+    setCommandSummary("");
+    try {
+      const { data } = await api.post("ai/interpret-chat", {
+        message: command, participant_id: form.participant_id, lecturer_id: form.lecturer_ids[0],
+        calendar_id: form.calendar_id, room_id: form.room_id,
+      });
+      if (!data.understood) {
+        setSuggestionError(data.error_message);
+        return;
+      }
+      setForm({
+        ...form, participant_id: data.participant_id ?? form.participant_id,
+        lecturer_ids: data.lecturer_id ? [data.lecturer_id] : form.lecturer_ids,
+        no_lecturer: data.lecturer_id ? false : form.no_lecturer,
+        calendar_id: data.calendar_id ?? form.calendar_id, room_id: data.room_id ?? form.room_id,
+        earliest_start: data.earliest_start ?? form.earliest_start, latest_end: data.latest_end ?? form.latest_end,
+        ue_per_session: data.duration_minutes / UE_MINUTES, sessions_count: data.sessions_count,
+        start_date: data.start_date, end_date: data.end_date,
+      });
+      setSuggestions([]);
+      setSelectedSuggestions([]);
+      setCommandSummary(data.summary);
+    } catch (error) {
+      setSuggestionError(apiError(error, "Befehl konnte nicht gelesen werden."));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    api.getPrograms()
+    api.get("programs")
       .then(({ data }) => { if (active) setPrograms(data); })
       .catch((error) => { if (active) setSuggestionError(apiError(error, "Maßnahmen konnten nicht geladen werden.")); });
     return () => { active = false; };
-  }, [isOpen]);
+  }, [api, isOpen]);
 
   const selectedProgram = programs.find((program) => program.id === form.program_id);
   const approvedUnits = form.approved_ue === "" ? undefined : Number(form.approved_ue);
@@ -695,6 +751,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
   const calculateSessions = () => {
     const budget = approvedUnits ?? (selectedProgram?.total_ue || undefined);
     if (budget !== undefined && !invalidUnits) return Math.floor(budget / form.ue_per_session);
+    if (form.sessions_count) return Number(form.sessions_count);
     const start = new Date(form.start_date);
     const end = new Date(form.end_date);
     const weeks = Math.ceil((end - start) / (7 * 24 * 60 * 60 * 1000));
@@ -709,19 +766,6 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
     }
   };
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    // Für jetzt: Dateiname anzeigen und Platzhalter-Text
-    // In einer echten Implementierung würde man hier die Datei zum Backend senden
-    setForm({
-      ...form,
-      curriculum_text: `[Datei hochgeladen: ${file.name}]\n\nBitte beschreiben Sie den Inhalt des Lehrplans hier in Textform, damit die KI die Termine planen kann.`,
-      has_curriculum: true
-    });
-  };
-
   const getSuggestions = async () => {
     if (invalidUnits || !form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0)) return;
     setLoading(true);
@@ -729,16 +773,20 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
     setSuggestions([]);
 
     try {
-      const { data } = await api.getAISuggestions({
+      const { data } = await api.post("ai/schedule-suggestions", {
         participant_id: form.participant_id,
         lecturer_ids: form.no_lecturer ? [] : form.lecturer_ids,
         program_id: form.program_id || undefined,
+        calendar_id: form.calendar_id || undefined,
+        room_id: form.room_id || undefined,
+        earliest_start: form.earliest_start || undefined,
+        latest_end: form.latest_end || undefined,
         approved_ue: approvedUnits,
         duration_minutes: form.ue_per_session * UE_MINUTES,
         sessions_count: Math.max(1, calculateSessions()),
         start_date: form.start_date,
         end_date: form.end_date,
-        curriculum_text: form.has_curriculum ? form.curriculum_text.trim() : null,
+        curriculum_text: form.curriculum_text.trim() || null,
       });
       setSuggestions(data.suggestions ?? []);
       if (data.message) setSuggestionError(data.message);
@@ -777,6 +825,8 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
       end_time: suggestions[i].end_time,
       lecturer_id: suggestions[i].lecturer_id,
       participant_id: suggestions[i].participant_id,
+      calendar_id: suggestions[i].calendar_id,
+      room_id: suggestions[i].room_id,
       topic: suggestions[i].topic || null,
       notes: ''
     }));
@@ -808,14 +858,32 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
     <Modal isOpen={isOpen} onClose={handleClose} title="KI-Terminplanung" wide>
       {suggestionError && <p role="alert" className="text-error">{suggestionError}</p>}
       <div className="space-y-4">
-        <div className="ai-glow rounded-lg p-4">
-          <div className="flex items-center gap-2 text-primary mb-2">
-            <Sparkles size={20} />
-            <span className="font-medium">Intelligente Terminplanung</span>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Die KI schlägt Termine vor. <strong>Nur ausgewählte Termine werden übernommen!</strong>
-          </p>
+        <div className="space-y-2 rounded-lg border border-border p-4">
+          <label className="form-label" htmlFor="planning-command">Planung per Freitext</label>
+          <textarea id="planning-command" className="form-input" value={command} maxLength={2000}
+            placeholder="Zum Beispiel: Drei Termine à 2 UE ab nächster Woche, nur nachmittags"
+            onChange={(event) => setCommand(event.target.value)} />
+          <button type="button" className="btn btn-secondary" disabled={loading || !command.trim()} onClick={interpretCommand}>
+            Befehl übernehmen
+          </button>
+          {commandSummary && <p role="status">{commandSummary}</p>}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectRecord label="Kalender" options={calendars} value={form.calendar_id}
+            onChange={(calendar_id) => setForm({ ...form, calendar_id })} />
+          <SelectRecord label="Raum" options={rooms.filter((room) => room.is_active)} value={form.room_id}
+            onChange={(room_id) => setForm({ ...form, room_id })} />
+          {[["earliest_start", "Frühestens ab"], ["latest_end", "Spätestens bis"]].map(([key, label]) => (
+            <label key={key} className="form-group"><span className="form-label">{label}</span>
+              <input type="time" className="form-input" value={form[key]}
+                onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+            </label>
+          ))}
+          <label className="form-group"><span className="form-label">Anzahl Termine (optional)</span>
+            <input type="number" min={1} max={250} className="form-input" value={form.sessions_count}
+              onChange={(event) => setForm({ ...form, sessions_count: event.target.value })} />
+          </label>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
@@ -843,6 +911,9 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
               <option value={2}>2 UE (90 Min)</option>
               <option value={3}>3 UE (135 Min)</option>
               <option value={4}>4 UE (180 Min)</option>
+              {![1, 2, 3, 4].includes(form.ue_per_session) && (
+                <option value={form.ue_per_session}>{Math.round(form.ue_per_session * UE_MINUTES)} Min</option>
+              )}
             </select>
           </div>
         </div>
@@ -912,43 +983,12 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
           </div>
         </div>
 
-        {/* Lehrplan Upload */}
-        <div className="form-group">
-          <label className="form-label">
-            Lehrplan / Konzept hochladen <span className="text-xs text-muted-foreground">(optional - für Themen pro Termin)</span>
-          </label>
-          <div className="flex gap-2">
-            <label className="btn btn-secondary cursor-pointer flex-1">
-              <FileUp size={18} /> Datei wählen (PDF, Word, JPG)
-              <input
-                type="file"
-                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
-            {form.has_curriculum && (
-              <button
-                type="button"
-                onClick={() => setForm({ ...form, curriculum_text: '', has_curriculum: false })}
-                className="btn btn-ghost text-error"
-              >
-                <X size={18} />
-              </button>
-            )}
-          </div>
-          {form.has_curriculum && (
-            <textarea
-              value={form.curriculum_text}
-              onChange={e => setForm({ ...form, curriculum_text: e.target.value })}
-              className="form-input min-h-[100px] resize-y mt-2"
-              placeholder="Beschreiben Sie hier den Lehrplan..."
-            />
-          )}
-          <p className="text-xs text-muted-foreground mt-1">
-            Ohne Lehrplan werden nur Datum und Uhrzeit geplant, keine Themen.
-          </p>
-        </div>
+        <label className="form-group">
+          <span className="form-label">Lehrplantext (optional)</span>
+          <textarea value={form.curriculum_text} maxLength={30000} onChange={(event) => {
+            setForm({ ...form, curriculum_text: event.target.value });
+          }} className="form-input min-h-24 resize-y" />
+        </label>
 
         <div className="bg-accent/50 rounded-lg p-3 text-sm">
           <div className="flex justify-between">
@@ -1023,7 +1063,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, onCreate
 };
 
 // Month Calendar View
-const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDateClick, currentDate }) => {
+const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDateClick, currentDate, today }) => {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
@@ -1039,7 +1079,6 @@ const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDa
     current.setDate(current.getDate() + 1);
   }
 
-  const today = calendarDate(new Date());
 
   const getEventsForDate = (date) => {
     const dateStr = calendarDate(date);
@@ -1084,7 +1123,7 @@ const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDa
                         style={{ backgroundColor: `${eventColor}20`, borderLeft: `3px solid ${eventColor}` }}
                         onClick={e => { e.stopPropagation(); onEventClick(event); }}
                       >
-                        <span className="font-mono text-xs">{event.start_time}</span> {displayText}
+                        <span className="font-mono text-xs">{event.start_time}</span> {displayText}{event.room_name ? ` · ${event.room_name}` : ''}
                       </div>
                     );
                   })}
@@ -1102,163 +1141,12 @@ const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDa
 };
 
 // Week Calendar View
-const WeekCalendarView = ({ events, lecturers, participants, onEventClick, onDateClick, currentDate }) => {
-  const startOfWeek = new Date(currentDate);
-  const dayOfWeek = startOfWeek.getDay();
-  startOfWeek.setDate(startOfWeek.getDate() - ((dayOfWeek + 6) % 7));
-
-  const weekDays = [];
-  for (let i = 0; i < 7; i++) {
-    const day = new Date(startOfWeek);
-    day.setDate(day.getDate() + i);
-    weekDays.push(day);
-  }
-
-  const hours = [];
-  for (let h = 8; h <= 18; h++) {
-    hours.push(h);
-  }
-
-  const today = calendarDate(new Date());
-
-  const getEventsForDate = (date) => {
-    const dateStr = calendarDate(date);
-    return events.filter(e => e.date === dateStr);
-  };
-
-  const getLecturerById = (id) => lecturers.find(l => l.id === id);
-  const getParticipantById = (id) => participants.find(p => p.id === id);
-
-  return (
-    <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
-      <div className="grid grid-cols-8 border-b">
-        <div className="p-2 text-center text-sm font-medium text-muted-foreground border-r">Zeit</div>
-        {weekDays.map((day, i) => {
-          const dateStr = calendarDate(day);
-          const isToday = dateStr === today;
-          return (
-            <div key={i} className={`p-2 text-center border-r last:border-r-0 ${isToday ? 'bg-primary/5' : ''}`}>
-              <div className="text-xs text-muted-foreground">{DAYS_DE[i]}</div>
-              <div className={`text-lg font-medium ${isToday ? 'text-primary' : ''}`}>{day.getDate()}</div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="max-h-[500px] overflow-y-auto">
-        {hours.map(hour => (
-          <div key={hour} className="grid grid-cols-8 border-b last:border-b-0" style={{ minHeight: '60px' }}>
-            <div className="p-2 text-xs text-muted-foreground border-r text-right">{`${hour}:00`}</div>
-            {weekDays.map((day, i) => {
-              const dayEvents = getEventsForDate(day).filter(e => {
-                const eventHour = parseInt(e.start_time.split(':')[0]);
-                return eventHour === hour;
-              });
-              return (
-                <div
-                  key={i}
-                  className="p-1 border-r last:border-r-0 hover:bg-accent/50 cursor-pointer"
-                  onClick={() => onDateClick(day)}
-                >
-                  {dayEvents.map(event => {
-                    const lecturer = getLecturerById(event.lecturer_id);
-                    const participant = getParticipantById(event.participant_id);
-                    const eventColor = lecturer?.color || participant?.color || '#6B7280';
-                    return (
-                      <div
-                        key={event.id}
-                        className="text-xs p-1 rounded mb-1 cursor-pointer"
-                        style={{ backgroundColor: `${eventColor}20`, borderLeft: `2px solid ${eventColor}` }}
-                        onClick={e => { e.stopPropagation(); onEventClick(event); }}
-                      >
-                        <div className="font-medium truncate">{event.start_time} {participant?.name || event.title}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-// Day Calendar View
-const DayCalendarView = ({ events, lecturers, participants, onEventClick, currentDate }) => {
-  const dateStr = calendarDate(currentDate);
-  const dayEvents = events.filter(e => e.date === dateStr).sort((a, b) => a.start_time.localeCompare(b.start_time));
-
-  const hours = [];
-  for (let h = 8; h <= 18; h++) {
-    hours.push(h);
-  }
-
-  const getLecturerById = (id) => lecturers.find(l => l.id === id);
-  const getParticipantById = (id) => participants.find(p => p.id === id);
-
-  return (
-    <div className="bg-surface rounded-xl border border-border shadow-sm">
-      <div className="p-4 border-b">
-        <h3 className="text-lg font-bold">
-          {DAYS_FULL_DE[currentDate.getDay() === 0 ? 6 : currentDate.getDay() - 1]}, {currentDate.getDate()}. {MONTHS_DE[currentDate.getMonth()]}
-        </h3>
-        <p className="text-sm text-muted-foreground">{dayEvents.length} Termine</p>
-      </div>
-      <div className="max-h-[500px] overflow-y-auto">
-        {hours.map(hour => {
-          const hourEvents = dayEvents.filter(e => parseInt(e.start_time.split(':')[0]) === hour);
-          return (
-            <div key={hour} className="flex border-b last:border-b-0" style={{ minHeight: '60px' }}>
-              <div className="w-20 p-2 text-sm text-muted-foreground border-r text-right flex-shrink-0">
-                {`${hour}:00`}
-              </div>
-              <div className="flex-1 p-2">
-                {hourEvents.map(event => {
-                  const lecturer = getLecturerById(event.lecturer_id);
-                  const participant = getParticipantById(event.participant_id);
-                  const eventColor = lecturer?.color || participant?.color || '#6B7280';
-                  return (
-                    <div
-                      key={event.id}
-                      className="p-3 rounded-lg mb-2 cursor-pointer hover:shadow-md transition-shadow"
-                      style={{ backgroundColor: `${eventColor}10`, borderLeft: `4px solid ${eventColor}` }}
-                      onClick={() => onEventClick(event)}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <div className="font-medium">{event.title}</div>
-                          {event.topic && <div className="text-sm text-primary">{event.topic}</div>}
-                          <div className="text-sm text-muted-foreground mt-1">
-                            {event.start_time} - {event.end_time}
-                          </div>
-                        </div>
-                        <div className="text-right text-sm">
-                          {participant && <div>{participant.name}</div>}
-                          {lecturer && <div className="text-muted-foreground">{lecturer.name}</div>}
-                        </div>
-                      </div>
-                      {event.notes && (
-                        <div className="text-xs text-muted-foreground mt-2 border-t pt-2">{event.notes}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
 // Sidebar Component
 const Sidebar = ({
   lecturers, participants, calendars,
   onAddLecturer, onEditLecturer, onDeleteLecturer,
   onAddParticipant, onEditParticipant, onDeleteParticipant, onViewParticipant,
-  onAddCalendar,
+  onAddCalendar, mobileOpen,
   activeParticipants, setActiveParticipants
 }) => {
   const [activeTab, setActiveTab] = useState('participants');
@@ -1272,10 +1160,10 @@ const Sidebar = ({
   };
 
   return (
-    <div className="sidebar h-screen overflow-y-auto">
+    <aside className={`sidebar h-screen overflow-y-auto ${mobileOpen ? "sidebar-open" : ""}`} id="calendar-sidebar">
       <div className="p-4 border-b border-border">
         <div className="flex items-center gap-3">
-          <img src={LOGO_URL} alt="BAK Logo" className="w-12 h-12 object-contain" />
+          <Image src="/bak-logo.png" alt="" width={48} height={48} className="w-12 h-12 object-contain" />
           <div>
             <h1 className="text-lg font-heading font-bold text-foreground">Bildungsakademie Kiel</h1>
             <p className="text-xs text-muted-foreground">Terminkalender</p>
@@ -1404,17 +1292,27 @@ const Sidebar = ({
           </div>
         )}
       </div>
-    </div>
+    </aside>
   );
 };
 
 // Main App
-function App() {
+function Workspace({ role, locationId, locations, setLocationId, onLocationsChange, locationName, today }) {
+  const api = useMemo(() => makeApi(locationId), [locationId]);
+  const [rooms, setRooms] = useState([]);
+  const [programs, setPrograms] = useState([]);
+  const [partners, setPartners] = useState([]);
+  const [roomFilter, setRoomFilter] = useState("");
+  const [calendarFilter, setCalendarFilter] = useState("");
+  const [management, setManagement] = useState(false);
+  const [series, setSeries] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [error, setError] = useState("");
   const [lecturers, setLecturers] = useState([]);
   const [participants, setParticipants] = useState([]);
   const [calendars, setCalendars] = useState([]);
   const [events, setEvents] = useState([]);
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => readCalendarDate(today));
   const [viewMode, setViewMode] = useState('month'); // month, week, day
 
   const [activeParticipants, setActiveParticipants] = useState([]);
@@ -1423,132 +1321,124 @@ function App() {
   const [participantModal, setParticipantModal] = useState({ open: false, data: null });
   const [participantDetailModal, setParticipantDetailModal] = useState({ open: false, data: null });
   const [eventModal, setEventModal] = useState({ open: false, data: null });
-  const [calendarModal, setCalendarModal] = useState(false);
   const [aiModal, setAiModal] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
-  const [newCalendarName, setNewCalendarName] = useState('');
-
   const loadData = useCallback(async () => {
     try {
-      const [lecRes, partRes, calRes, evRes] = await Promise.all([
-        api.getLecturers(),
-        api.getParticipants(),
-        api.getCalendars(),
-        api.getEvents()
-      ]);
+      const [lecRes, partRes, calRes, evRes, roomRes, programRes] = await Promise.all(
+        ["lecturers", "participants", "calendars", "events", "rooms", "programs"].map((key) => api.get(key)),
+      );
       setLecturers(lecRes.data);
       setParticipants(partRes.data);
       setCalendars(calRes.data);
       setEvents(evRes.data);
-    } catch (e) {
-      console.error('Error loading data:', e);
+      setRooms(roomRes.data);
+      setPrograms(programRes.data);
+    } catch (error) {
+      setError(apiError(error, "Kalenderdaten konnten nicht geladen werden."));
     }
-  }, []);
+  }, [api]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  const filteredEvents = events.filter(e => {
-    if (activeParticipants.length > 0 && !activeParticipants.includes(e.participant_id)) {
-      return false;
+  async function loadManagement() {
+    await loadData();
+    if (role === "admin") {
+      const [locations, partners] = await Promise.all([api.get("locations"), api.get("partners")]);
+      onLocationsChange(locations.data);
+      setPartners(partners.data);
     }
-    return true;
-  });
+  }
+
+  async function openManagement() {
+    setManagement(true);
+    try {
+      await loadManagement();
+    } catch (error) {
+      setError(apiError(error, "Verwaltungsdaten konnten nicht geladen werden."));
+    }
+  }
+
+  const activeCalendars = new Set(calendars.filter((calendar) => calendar.is_active).map((calendar) => calendar.id));
+  const filteredEvents = events.filter((event) =>
+    (!event.calendar_id || activeCalendars.has(event.calendar_id)) &&
+    (!calendarFilter || event.calendar_id === calendarFilter) &&
+    (!roomFilter || event.room_id === roomFilter) &&
+    (!activeParticipants.length || activeParticipants.includes(event.participant_id)),
+  ).map((event) => ({
+    ...event,
+    room_name: rooms.find((room) => room.id === event.room_id)?.name,
+  }));
 
   const handleSaveLecturer = async (data) => {
-    try {
-      if (lecturerModal.data) {
-        await api.updateLecturer(lecturerModal.data.id, data);
-      } else {
-        await api.createLecturer(data);
-      }
-      loadData();
-      setLecturerModal({ open: false, data: null });
-    } catch (e) {
-      console.error('Error saving lecturer:', e);
-    }
+    if (lecturerModal.data) await api.put("lecturers/" + lecturerModal.data.id, data);
+    else await api.post("lecturers", data);
+    await loadData();
+    setLecturerModal({ open: false, data: null });
   };
 
   const handleDeleteLecturer = async (id) => {
     try {
-      await api.deleteLecturer(id);
-      loadData();
-    } catch (e) {
-      console.error('Error deleting lecturer:', e);
+      await api.delete("lecturers/" + id);
+      await loadData();
+    } catch (error) {
+      setError(apiError(error, "Dozent konnte nicht gelöscht werden."));
     }
   };
 
   const handleSaveParticipant = async (data) => {
     try {
-      if (participantModal.data) {
-        await api.updateParticipant(participantModal.data.id, data);
-      } else {
-        await api.createParticipant(data);
-      }
-      loadData();
+      if (participantModal.data) await api.put("participants/" + participantModal.data.id, data);
+      else await api.post("participants", data);
+      await loadData();
       setParticipantModal({ open: false, data: null });
-    } catch (e) {
-      console.error('Error saving participant:', e);
+    } catch (error) {
+      setError(apiError(error, "Teilnehmer konnte nicht gespeichert werden."));
     }
   };
 
   const handleDeleteParticipant = async (id) => {
     try {
-      await api.deleteParticipant(id);
-      loadData();
-    } catch (e) {
-      console.error('Error deleting participant:', e);
+      await api.delete("participants/" + id);
+      await loadData();
+    } catch (error) {
+      setError(apiError(error, "Teilnehmer konnte nicht gelöscht werden."));
     }
   };
 
   const handleSaveEvent = async (data) => {
-    if (eventModal.data?.id) {
-      await api.updateEvent(eventModal.data.id, data);
-    } else {
-      await api.createEvent(data);
-    }
+    if (eventModal.data?.id) await api.put("events/" + eventModal.data.id, data);
+    else await api.post("events", data);
     await loadData();
     setEventModal({ open: false, data: null });
   };
 
   const handleDeleteEvent = async (id) => {
-    try {
-      await api.deleteEvent(id);
-      await loadData();
-      setEventModal({ open: false, data: null });
-    } catch (e) {
-      console.error('Error deleting event:', e);
-    }
-  };
-
-  const handleCreateCalendar = async () => {
-    if (!newCalendarName.trim()) return;
-    try {
-      await api.createCalendar({ name: newCalendarName });
-      loadData();
-      setNewCalendarName('');
-      setCalendarModal(false);
-    } catch (e) {
-      console.error('Error creating calendar:', e);
-    }
+    await api.delete("events/" + id);
+    await loadData();
+    setEventModal({ open: false, data: null });
   };
 
   const handleBulkCreateEvents = async (eventsData) => {
-    await api.bulkCreateEvents(eventsData);
+    await api.post("ai/bulk-create-events", eventsData);
     await loadData();
   };
 
   const handleDateClick = (date) => {
     setEventModal({
       open: true,
-      data: { date: calendarDate(date) }
+      data: { date: calendarDate(date), calendar_id: calendarFilter, room_id: roomFilter }
     });
   };
 
   const handleExport = (format) => {
     const params = new URLSearchParams();
+    if (locationId) params.set('location_id', locationId);
+    if (calendarFilter) params.set('calendar_id', calendarFilter);
+    if (roomFilter) params.set('room_id', roomFilter);
     if (activeParticipants.length === 1) {
       params.append('participant_id', activeParticipants[0]);
     }
@@ -1558,7 +1448,7 @@ function App() {
 
   const prevPeriod = () => {
     const newDate = new Date(currentDate);
-    if (viewMode === 'month') newDate.setMonth(newDate.getMonth() - 1);
+    if (viewMode === 'month') newDate.setMonth(newDate.getMonth() - 1, 1);
     else if (viewMode === 'week') newDate.setDate(newDate.getDate() - 7);
     else newDate.setDate(newDate.getDate() - 1);
     setCurrentDate(newDate);
@@ -1566,7 +1456,7 @@ function App() {
 
   const nextPeriod = () => {
     const newDate = new Date(currentDate);
-    if (viewMode === 'month') newDate.setMonth(newDate.getMonth() + 1);
+    if (viewMode === 'month') newDate.setMonth(newDate.getMonth() + 1, 1);
     else if (viewMode === 'week') newDate.setDate(newDate.getDate() + 7);
     else newDate.setDate(newDate.getDate() + 1);
     setCurrentDate(newDate);
@@ -1587,6 +1477,7 @@ function App() {
   return (
     <div className="App flex">
       <Sidebar
+        mobileOpen={sidebarOpen}
         lecturers={lecturers}
         participants={participants}
         calendars={calendars}
@@ -1597,19 +1488,30 @@ function App() {
         onEditParticipant={(p) => setParticipantModal({ open: true, data: p })}
         onDeleteParticipant={handleDeleteParticipant}
         onViewParticipant={(p) => setParticipantDetailModal({ open: true, data: p })}
-        onAddCalendar={() => setCalendarModal(true)}
+        onAddCalendar={openManagement}
         activeParticipants={activeParticipants}
         setActiveParticipants={setActiveParticipants}
       />
 
-      <main className="flex-1 p-6 overflow-y-auto h-screen">
+      <main className="calendar-workspace flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto h-screen">
         <div className="max-w-6xl mx-auto">
-          {/* Header */}
-          <div className="flex justify-between items-center mb-6">
-            <div className="flex items-center gap-4">
-              <button onClick={prevPeriod} className="btn btn-ghost p-2"><ChevronLeft size={20} /></button>
-              <h1 className="text-2xl font-heading font-bold min-w-[250px] text-center">{getHeaderTitle()}</h1>
-              <button onClick={nextPeriod} className="btn btn-ghost p-2"><ChevronRight size={20} /></button>
+          <div className="flex flex-wrap gap-3 items-center mb-4">
+            <button type="button" className="mobile-sidebar-button btn btn-secondary" aria-controls="calendar-sidebar"
+              aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}>Navigation</button>
+            {role === "admin" && locations.length > 0 && <SelectRecord label="Standort" options={locations} value={locationId}
+              empty="Alle Standorte" onChange={setLocationId} />}
+            {locationName && role === "partner" && <span className="font-semibold">{locationName}</span>}
+            <SelectRecord label="Kalender" options={calendars.filter((item) => item.is_active)}
+              value={calendarFilter} empty="Alle Kalender" onChange={setCalendarFilter} />
+            <SelectRecord label="Raum" options={rooms} value={roomFilter} empty="Alle Räume" onChange={setRoomFilter} />
+            <button className="btn btn-secondary" onClick={openManagement}>Verwaltung</button>
+          </div>
+          {error && <p role="alert" className="text-error mb-4">{error}</p>}
+          <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+            <div className="flex items-center gap-2 sm:gap-4">
+              <button onClick={prevPeriod} aria-label="Vorheriger Zeitraum" className="btn btn-ghost p-2"><ChevronLeft size={20} /></button>
+              <h1 className="text-2xl font-heading font-bold sm:min-w-[180px] text-center">{getHeaderTitle()}</h1>
+              <button onClick={nextPeriod} aria-label="Nächster Zeitraum" className="btn btn-ghost p-2"><ChevronRight size={20} /></button>
               <button onClick={() => setCurrentDate(new Date())} className="btn btn-secondary text-sm">Heute</button>
             </div>
             <div className="flex flex-wrap gap-2 justify-end">
@@ -1644,16 +1546,17 @@ function App() {
                 )}
               </div>
 
+              <button onClick={() => setSeries(true)} className="btn btn-secondary">Serientermine</button>
               <button onClick={() => setAiModal(true)} className="btn btn-secondary">
                 <Sparkles size={18} /> KI-Planung
               </button>
-              <button onClick={() => setEventModal({ open: true, data: null })} className="btn btn-primary">
+              <button onClick={() => setEventModal({ open: true, data: { calendar_id: calendarFilter, room_id: roomFilter } })} className="btn btn-primary">
                 <Plus size={18} /> Neuer Termin
               </button>
             </div>
           </div>
 
-          {/* Calendar Views */}
+          <div className="calendar-grid-scroll">
           {viewMode === 'month' && (
             <MonthCalendarView
               events={filteredEvents}
@@ -1661,29 +1564,31 @@ function App() {
               participants={participants}
               onEventClick={(e) => setEventModal({ open: true, data: e })}
               onDateClick={handleDateClick}
-              currentDate={currentDate}
+              currentDate={currentDate} today={today}
             />
           )}
           {viewMode === 'week' && (
-            <WeekCalendarView
+            <CalendarTimeline week
               events={filteredEvents}
               lecturers={lecturers}
               participants={participants}
               onEventClick={(e) => setEventModal({ open: true, data: e })}
               onDateClick={handleDateClick}
-              currentDate={currentDate}
+              currentDate={currentDate} today={today}
             />
           )}
           {viewMode === 'day' && (
-            <DayCalendarView
+            <CalendarTimeline
               events={filteredEvents}
               lecturers={lecturers}
               participants={participants}
               onEventClick={(e) => setEventModal({ open: true, data: e })}
-              currentDate={currentDate}
+              currentDate={currentDate} today={today}
+              onDateClick={handleDateClick}
             />
           )}
 
+          </div>
           <p className="text-sm text-muted-foreground mt-4 text-center">
             {filteredEvents.length} Termine {activeParticipants.length > 0 ? '(gefiltert)' : ''}
           </p>
@@ -1701,13 +1606,16 @@ function App() {
 
       <Modal isOpen={participantDetailModal.open} onClose={() => setParticipantDetailModal({ open: false, data: null })} title="Teilnehmer-Akte" wide>
         {participantDetailModal.data && (
-          <ParticipantDetailView participant={participantDetailModal.data} onClose={() => setParticipantDetailModal({ open: false, data: null })} />
+          <ParticipantDetailView api={api} locationId={locationId} participant={participantDetailModal.data} onClose={() => setParticipantDetailModal({ open: false, data: null })} />
         )}
       </Modal>
 
       <Modal isOpen={eventModal.open} onClose={() => setEventModal({ open: false, data: null })} title={eventModal.data?.id ? 'Termin bearbeiten' : 'Neuer Termin'}>
         <EventForm
+          key={eventModal.data?.id ?? eventModal.data?.date ?? "new"}
           event={eventModal.data}
+          calendars={calendars}
+          rooms={rooms}
           lecturers={lecturers}
           participants={participants}
           onSave={handleSaveEvent}
@@ -1716,26 +1624,21 @@ function App() {
         />
       </Modal>
 
-      <Modal isOpen={calendarModal} onClose={() => setCalendarModal(false)} title="Neuer Kalender">
-        <div className="space-y-4">
-          <div className="form-group">
-            <label className="form-label">Kalendername</label>
-            <input
-              type="text"
-              value={newCalendarName}
-              onChange={e => setNewCalendarName(e.target.value)}
-              className="form-input"
-              placeholder="z.B. Kurs Webentwicklung"
-            />
-          </div>
-          <div className="flex gap-3">
-            <button onClick={() => setCalendarModal(false)} className="btn btn-secondary flex-1">Abbrechen</button>
-            <button onClick={handleCreateCalendar} className="btn btn-primary flex-1"><Check size={18} /> Erstellen</button>
-          </div>
-        </div>
+      <Modal isOpen={management} onClose={() => setManagement(false)} title="Verwaltung" wide>
+        <CalendarManagement api={api} reload={loadManagement} participants={participants} locations={locations}
+          catalogs={{ rooms, calendars, programs, ...(role === "admin" ? { locations, partners } : {}) }} />
+      </Modal>
+
+      <Modal isOpen={series} onClose={() => setSeries(false)} title="Serientermine planen" wide>
+        <SeriesPlanner api={api} startDate={calendarDate(currentDate)} participants={participants} lecturers={lecturers}
+          calendars={calendars.filter((item) => item.is_active)} rooms={rooms.filter((item) => item.is_active)}
+          onSaved={async () => { await loadData(); setSeries(false); }} />
       </Modal>
 
       <AISuggestionsModal
+        api={api}
+        calendars={calendars.filter((item) => item.is_active)}
+        rooms={rooms}
         isOpen={aiModal}
         onClose={() => setAiModal(false)}
         lecturers={lecturers}
@@ -1746,4 +1649,15 @@ function App() {
   );
 }
 
-export default App;
+export default function CalendarApp({ role, initialLocations, locationName, today }) {
+  const [locations, setLocations] = useState(initialLocations);
+  const [locationId, setLocationId] = useState("");
+
+  function onLocationsChange(next) {
+    setLocations(next);
+    if (locationId && !next.some((item) => item.id === locationId)) setLocationId("");
+  }
+
+  return <Workspace key={locationId} role={role} locationId={locationId} setLocationId={setLocationId}
+    locations={locations} locationName={locationName} today={today} onLocationsChange={onLocationsChange} />;
+}

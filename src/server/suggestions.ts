@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { Scope } from "./access";
+import { eventLinks } from "./events";
 import { getDb } from "./db";
 import { HttpError, json, readBody } from "./http";
 import { askOpenAI } from "./openai";
@@ -16,23 +18,27 @@ function readList<T>(schema: z.ZodType<T>, value: unknown): T[] {
   return z.array(schema).safeParse(value).data ?? [];
 }
 
-export async function scheduleSuggestions(request: Request) {
+export async function scheduleSuggestions(request: Request, scope: Scope) {
   const data = await readBody(request, schedule);
   const db = getDb();
   const lecturerIds = [...new Set(data.lecturer_ids ?? (data.lecturer_id ? [data.lecturer_id] : []))];
-  const [participant, lecturers, program, booked] = await Promise.all([
-    db.participant.findUniqueOrThrow({ where: { id: data.participant_id } }),
-    lecturerIds.length ? db.lecturer.findMany({ where: { id: { in: lecturerIds } } }) : [],
-    data.program_id ? db.program.findUniqueOrThrow({ where: { id: data.program_id } }) : null,
+  const links = await eventLinks(db, scope, data);
+  const participant = links.participant!;
+  const location_id = links.location_id;
+  const [lecturers, program, booked] = await Promise.all([
+    lecturerIds.length ? db.lecturer.findMany({ where: { id: { in: lecturerIds }, location_id } }) : [],
+    data.program_id ? db.program.findUniqueOrThrow({ where: { id: data.program_id, location_id } }) : null,
     db.event.findMany({
       where: {
+        location_id,
         date: { gte: data.start_date, lte: data.end_date },
         OR: [
           { participant_id: data.participant_id },
+          ...(data.room_id ? [{ room_id: data.room_id }] : []),
           ...(lecturerIds.length ? [{ lecturer_id: { in: lecturerIds } }] : []),
         ],
       },
-      select: { date: true, start_time: true, end_time: true, lecturer_id: true, participant_id: true },
+      select: { date: true, start_time: true, end_time: true, lecturer_id: true, participant_id: true, room_id: true },
     }),
   ]);
 
@@ -60,11 +66,11 @@ export async function scheduleSuggestions(request: Request) {
     const lecturer = lecturerId ? lecturersById.get(lecturerId) : undefined;
     return suggestSlots({
       startDate, endDate, duration: data.duration_minutes,
-      participantHours,
+      participantHours, earliestStart: data.earliest_start, latestEnd: data.latest_end,
       lecturerHours: lecturer ? readList(availability, lecturer.availabilities) : undefined,
       blocked: [...participantBlocked, ...readList(absence, lecturer?.unavailabilities)],
       booked: booked.filter((item) =>
-        item.participant_id === participant.id || (lecturerId !== null && item.lecturer_id === lecturerId)),
+        item.participant_id === participant.id || (Boolean(data.room_id) && item.room_id === data.room_id) || (lecturerId !== null && item.lecturer_id === lecturerId)),
     }).map((slot) => ({ ...slot, lecturer_id: lecturerId }));
   });
   if (!slots.length) return json({ suggestions: [], message: "Keine verfügbaren Zeitslots gefunden" });
@@ -86,6 +92,8 @@ export async function scheduleSuggestions(request: Request) {
   const ranked = z.object({ suggestions: z.array(recommendation) }).safeParse(result).data?.suggestions ?? [];
   type Suggestion = typeof slots[number] & {
     participant_id: string;
+    calendar_id?: string | null;
+    room_id?: string | null;
     reason: string;
     topic: string | null;
     ue_count: number;
@@ -100,6 +108,8 @@ export async function scheduleSuggestions(request: Request) {
       selected.push({
         ...slot,
         participant_id: data.participant_id,
+        calendar_id: data.calendar_id,
+        room_id: data.room_id,
         reason: choice?.reason ?? "Verfügbarer Zeitslot basierend auf Verfügbarkeit",
         topic: curriculum ? choice?.topic ?? null : null,
         ue_count: data.duration_minutes / 45,

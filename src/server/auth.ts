@@ -50,6 +50,19 @@ function createAuth() {
       minPasswordLength: 14,
       maxPasswordLength: 128,
     },
+    databaseHooks: {
+      session: {
+        create: {
+          before: async (session) => {
+            const user = await getDb().user.findUnique({
+              where: { id: session.userId },
+              select: { is_active: true },
+            });
+            return user?.is_active === true;
+          },
+        },
+      },
+    },
     session: {
       expiresIn: 60 * 60 * 12,
       disableSessionRefresh: true,
