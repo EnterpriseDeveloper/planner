@@ -688,7 +688,7 @@ const EventForm = ({ event, lecturers, participants, calendars, rooms, onSave, o
   );
 };
 
-const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendars, rooms, programs, api, onCreateEvents, today, onSeriesSaved }) => {
+const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendars, rooms, api, onCreateEvents, today, onSeriesSaved }) => {
   const [mode, setMode] = useState("chat");
   const [hasOpenedSeries, setHasOpenedSeries] = useState(false);
   const [form, setForm] = useState(() => {
@@ -696,20 +696,17 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     end.setDate(end.getDate() + 60);
     return {
     participant_id: '',
-    program_id: '',
     calendar_id: '',
     room_id: '',
     earliest_start: '',
     latest_end: '',
     sessions_count: '',
     sessions_per_week: 2,
-    approved_ue: '',
     lecturer_ids: [],
     no_lecturer: false,
     ue_per_session: 2,
     start_date: today,
     end_date: calendarDate(end),
-    curriculum_text: ""
     };
   });
   const [suggestions, setSuggestions] = useState([]);
@@ -751,11 +748,6 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     }
   }
 
-  const selectedProgram = programs.find((program) => program.id === form.program_id);
-  const approvedUnits = form.approved_ue === "" ? undefined : Number(form.approved_ue);
-  const invalidUnits = approvedUnits !== undefined &&
-    (!Number.isInteger(approvedUnits) || approvedUnits < 1 || approvedUnits > 2500);
-
   const handleClose = () => {
     setSuggestionError("");
     setSuggestions([]);
@@ -763,15 +755,12 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     onClose();
   };
 
-  const calculateSessions = () => {
-    const budget = approvedUnits ?? (selectedProgram?.total_ue || undefined);
-    if (budget !== undefined && !invalidUnits) return Math.floor(budget / form.ue_per_session);
-    if (form.sessions_count) return Number(form.sessions_count);
-    const start = new Date(form.start_date);
-    const end = new Date(form.end_date);
-    const weeks = Math.ceil(((end - start) / 86400000 + 1) / 7);
-    return Math.max(1, weeks * form.sessions_per_week);
-  };
+  const days = (new Date(form.end_date) - new Date(form.start_date)) / 86400000 + 1;
+  const weeks = Math.max(0, Math.ceil(days / 7)) || 0;
+  const totalSessions = weeks > 0
+    ? Math.min(250, Math.max(1, Number(form.sessions_count) || weeks * form.sessions_per_week))
+    : 0;
+  const canGenerate = totalSessions > 0 && form.participant_id && (form.no_lecturer || form.lecturer_ids.length);
 
   const updateForm = (next) => {
     setForm(next);
@@ -780,16 +769,8 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     setSuggestionError("");
   };
 
-  const toggleLecturer = (id) => {
-    if (form.lecturer_ids.includes(id)) {
-      updateForm({ ...form, lecturer_ids: form.lecturer_ids.filter(l => l !== id), no_lecturer: false });
-    } else {
-      updateForm({ ...form, lecturer_ids: [...form.lecturer_ids, id], no_lecturer: false });
-    }
-  };
-
   const getSuggestions = async () => {
-    if (invalidUnits || !form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0)) return;
+    if (!canGenerate) return;
     setLoading(true);
     setSuggestionError("");
     setSuggestions([]);
@@ -799,17 +780,14 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
       const { data } = await api.post("ai/schedule-suggestions", {
         participant_id: form.participant_id,
         lecturer_ids: form.no_lecturer ? [] : form.lecturer_ids,
-        program_id: form.program_id || undefined,
         calendar_id: form.calendar_id || undefined,
         room_id: form.room_id || undefined,
         earliest_start: form.earliest_start || undefined,
         latest_end: form.latest_end || undefined,
-        approved_ue: approvedUnits,
         duration_minutes: Math.round(form.ue_per_session * UE_MINUTES),
-        sessions_count: Math.min(250, Math.max(1, calculateSessions())),
+        sessions_count: totalSessions,
         start_date: form.start_date,
         end_date: form.end_date,
-        curriculum_text: form.curriculum_text.trim() || null,
       });
       setSuggestions(data.suggestions ?? []);
       if (data.message) setSuggestionError(data.message);
@@ -869,10 +847,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
 
   const getLecturerById = (id) => lecturers.find(l => l.id === id);
 
-  const days = Math.round((new Date(form.end_date) - new Date(form.start_date)) / 86400000) + 1;
-  const weeks = Math.max(0, Math.ceil(days / 7)) || 0;
   const update = (key, value) => updateForm({ ...form, [key]: value });
-  const canGenerate = !invalidUnits && form.participant_id && weeks > 0 && (form.no_lecturer || form.lecturer_ids.length);
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="KI-Terminplanung">
@@ -959,42 +934,22 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
               <dt className="text-muted-foreground">Zeitraum:</dt><dd>{weeks} Wochen</dd>
               <dt className="text-muted-foreground">Termine pro Woche:</dt><dd>{form.sessions_per_week}</dd>
               <dt className="text-muted-foreground">UE pro Termin:</dt><dd>{form.ue_per_session} UE ({Math.round(form.ue_per_session * UE_MINUTES)} Min)</dd>
-              <dt className="text-muted-foreground">Ca. Termine:</dt><dd>{weeks > 0 ? calculateSessions() : "–"}</dd>
+              <dt className="text-muted-foreground">Gesamt Termine:</dt><dd>{totalSessions ? `ca. ${totalSessions}` : "–"}</dd>
+              <dt className="text-muted-foreground">Gesamt UE:</dt>
+              <dd className="font-medium text-primary">
+                {totalSessions ? `${(totalSessions * form.ue_per_session).toLocaleString("de-DE", { maximumFractionDigits: 2 })} UE` : "–"}
+              </dd>
             </dl>
           </div>
-          <details className="space-y-3">
-            <summary className="cursor-pointer text-sm text-muted-foreground">Weitere Planungsoptionen</summary>
-            <SelectRecord label="Kalender" options={calendars} value={form.calendar_id} onChange={(value) => update("calendar_id", value)} />
-            <div className="grid grid-cols-2 gap-3">
-              {[["earliest_start", "Frühestens ab"], ["latest_end", "Spätestens bis"]].map(([key, label]) => (
-                <label key={key} className="form-group"><span className="form-label">{label}</span>
-                  <input type="time" className="form-input" value={form[key]} onChange={(event) => update(key, event.target.value)} />
-                </label>
-              ))}
-              <SelectRecord label="Maßnahme" options={programs} value={form.program_id} empty="Keine Maßnahme"
-                onChange={(value) => update("program_id", value)} />
-              <label className="form-group"><span className="form-label">Genehmigte UE</span>
-                <input className="form-input" type="number" min="1" max="2500" value={form.approved_ue}
-                  placeholder={selectedProgram?.total_ue ? String(selectedProgram.total_ue) : "Optional"}
-                  onChange={(event) => update("approved_ue", event.target.value)} />
-              </label>
-            </div>
-            <label className="form-group block"><span className="form-label">Anzahl Termine (optional)</span>
-              <input type="number" min={1} max={250} className="form-input" value={form.sessions_count}
-                onChange={(event) => update("sessions_count", event.target.value)} />
-            </label>
-            {lecturers.length > 0 && !form.no_lecturer && <fieldset className="space-y-1">
-              <legend className="form-label">Dozenten</legend>
-              {lecturers.map((lecturer) => <label key={lecturer.id} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={form.lecturer_ids.includes(lecturer.id)} onChange={() => toggleLecturer(lecturer.id)} />
-                {lecturer.name}
-              </label>)}
-            </fieldset>}
-            <label className="form-group block"><span className="form-label">Lehrplantext (optional)</span>
-              <textarea value={form.curriculum_text} maxLength={30000} onChange={(event) => update("curriculum_text", event.target.value)}
-                className="form-input min-h-24 resize-y" />
-            </label>
-          </details>
+          <div className="bg-info/10 rounded-lg p-3 text-xs text-muted-foreground">
+            <strong>Automatisch berücksichtigt:</strong>
+            <ul className="list-disc ml-4 mt-1 space-y-1">
+              <li>Verhinderungen des Teilnehmers (sonst 9-18 Uhr)</li>
+              <li>Bereits gebuchte Termine des Teilnehmers</li>
+              <li>Verhinderungen und Termine des Dozenten</li>
+              <li>Dozent wird nicht doppelt eingesetzt</li>
+            </ul>
+          </div>
         </>}
         {(mode === "manual" || commandSummary) && <button type="button" onClick={getSuggestions}
           className="btn btn-primary w-full" disabled={!canGenerate || loading}>
@@ -1479,7 +1434,6 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
         api={api}
         calendars={calendars.filter((item) => item.is_active)}
         rooms={rooms.filter((item) => item.is_active)}
-        programs={programs}
         isOpen
         today={today}
         onClose={() => setAiModal(false)}
