@@ -26,7 +26,7 @@ const curriculumPlaceholder = [
 ].join("\n");
 
 const initial = {
-  rooms: { name: "", capacity: "", description: "", color: roomColors[0], is_active: true },
+  rooms: { name: "", capacity: "", description: "", color: roomColors[0] },
   calendars: { name: "", description: "", color: calendarColors[0], participant_id: "", is_active: true },
   programs: { name: "", description: "", content_text: "" },
   locations: { name: "", address: "", is_main: false },
@@ -142,7 +142,7 @@ export function CalendarRecordForm({ section, item, locations, participants, api
           {item.topics.map((topic) => <li key={topic.order}>{topic.title} · {topic.suggested_ue} UE</li>)}
         </ul>}
       </>}
-      {item && ["rooms", "calendars", "partners"].includes(section) && toggle("is_active", "Aktiv")}
+      {item && ["calendars", "partners"].includes(section) && toggle("is_active", "Aktiv")}
       {error && <p role="alert" className="text-error text-sm">{error}</p>}
       <div className={`flex gap-3 ${expandedSave ? "pt-4" : ""}`}>
         <button type="button" className={`btn btn-secondary ${expandedSave ? "order-last" : "flex-1"}`} onClick={onClose}>Abbrechen</button>
