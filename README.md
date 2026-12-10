@@ -20,7 +20,7 @@ Der Kalender ist unter http://localhost:3000 erreichbar. Bei einem anderen Port 
 ### Rollen und Standorte
 
 - Administratoren verwalten alle Standorte. Administratorenkonten werden über die Kommandozeile angelegt.
-- Partner verwalten die Kalenderdaten ihres zugeordneten Standorts. Administratoren legen Partnerkonten unter **Verwaltung → Partnerkonten** an.
+- Partner verwalten die Kalenderdaten ihres zugeordneten Standorts. Administratoren legen Partnerkonten in der Seitenleiste unter **Standorte → Partner** an.
 - Dozenten sehen ihre eigenen Termine in einer Tages- und Wochenansicht. Die E-Mail und das Passwort für den Zugang können im Dozentenformular des jeweiligen Standorts hinterlegt werden. Leeren des E-Mail-Felds entzieht den Zugang und beendet bestehende Sitzungen.
 
 Passwörter werden gehasht. Sitzungen laufen nach zwölf Stunden ab. Geänderte oder deaktivierte Partnerkonten verlieren ihre bisherigen Sitzungen.

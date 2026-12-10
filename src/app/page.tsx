@@ -15,7 +15,7 @@ export default async function Page() {
 
   const db = getDb();
   const initialLocations = actor.role === "admin"
-    ? await db.location.findMany({ select: { id: true, name: true }, orderBy: [{ is_main: "desc" }, { name: "asc" }] })
+    ? await db.location.findMany({ select: { id: true, name: true, address: true, is_main: true }, orderBy: [{ is_main: "desc" }, { name: "asc" }] })
     : [];
   const locationName = actor.location_id
     ? (await db.location.findUnique({ where: { id: actor.location_id }, select: { name: true } }))?.name ?? null

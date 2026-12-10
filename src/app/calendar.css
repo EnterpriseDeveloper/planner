@@ -60,28 +60,37 @@
   background-color: #FFFFFF;
 }
 
-/* Modal overlay */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-  animation: fadeIn 0.2s ease;
-}
-
+/* Modal */
 .modal-content {
   background-color: #FFFFFF;
   border-radius: 16px;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  max-width: 500px;
-  width: 90%;
-  max-height: 90vh;
-  overflow-y: auto;
+  width: min(90%, 500px);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: var(--foreground);
   animation: scaleIn 0.2s ease;
+}
+
+.modal-content[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-content::backdrop {
+  background-color: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+}
+
+.modal-content.modal-wide {
+  width: min(90%, 768px);
+}
+
+.modal-body {
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 /* Form styles */
@@ -326,13 +335,13 @@
     box-shadow: 8px 0 24px rgb(15 23 42 / 18%);
   }
 
-  .calendar-grid-scroll {
-    overflow-x: auto;
-  }
-
   .calendar-grid-scroll:has(.calendar-grid) > * {
     min-width: 40rem;
   }
+}
+
+.calendar-grid-scroll {
+  overflow-x: auto;
 }
 
 .timeline {
@@ -380,4 +389,49 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.planner-tab {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  min-height: 56px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.planner-intro {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at top, rgb(79 70 229 / 10%), transparent 62%);
+}
+
+.planner-intro h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--primary);
+  font-family: inherit;
+  font-weight: 500;
+}
+
+.planner-intro p {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (max-width: 480px) {
+  .planner-tab {
+    flex-direction: column;
+    font-size: 12px;
+  }
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { LogOut } from "lucide-react";
 
-export function SignOutButton() {
+export function SignOutButton({ ghost = false }: { ghost?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
 
@@ -26,8 +27,8 @@ export function SignOutButton() {
 
   return (
     <>
-      <button type="button" className="btn btn-secondary text-sm" disabled={busy} onClick={signOut}>
-        Abmelden
+      <button type="button" className={ghost ? "btn btn-ghost text-sm" : "btn btn-secondary text-sm"} disabled={busy} onClick={signOut}>
+        {ghost && <LogOut size={18} />} Abmelden
       </button>
       {error && <span role="alert" className="text-sm text-error">Abmeldung fehlgeschlagen.</span>}
     </>

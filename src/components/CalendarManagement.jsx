@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { BookOpen, Check, Copy } from "lucide-react";
 
 export function SelectRecord({ label, value, options, onChange, empty = "Ohne Zuordnung", required = false }) {
   return (
-    <label className="form-group">
+    <label className="form-group block">
       <span className="form-label">{label}</span>
       <select className="form-input" value={value || ""} onChange={(event) => onChange(event.target.value)} required={required}>
         <option value="">{empty}</option>
@@ -14,46 +15,52 @@ export function SelectRecord({ label, value, options, onChange, empty = "Ohne Zu
   );
 }
 
+const calendarColors = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899"];
+const roomColors = ["#8B5CF6", "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#6366F1", "#14B8A6"];
+
 const initial = {
-  rooms: { name: "", capacity: "", description: "", color: "#8B5CF6", is_active: true },
-  calendars: { name: "", description: "", color: "#4F46E5", participant_id: "", is_active: true },
+  rooms: { name: "", capacity: "", description: "", color: roomColors[0], is_active: true },
+  calendars: { name: "", description: "", color: calendarColors[0], participant_id: "", is_active: true },
   programs: { name: "", description: "", content_text: "" },
   locations: { name: "", address: "", is_main: false },
   partners: { name: "", email: "", password: "", location_id: "", is_active: true },
 };
 
-const labels = {
-  rooms: "Räume", calendars: "Kalender", programs: "Lehrpläne", locations: "Standorte", partners: "Partnerkonten",
+const nameFields = {
+  rooms: ["Raum-Name *", "z.B. Raum 101, Seminarraum A, EDV-Raum..."],
+  calendars: ["Kalendername", "z.B. Interner Kalender, Coaching"],
+  programs: ["Name der Maßnahme", "z.B. Excel Grundkurs, Bewerbungstraining..."],
+  locations: ["Standort-Name *", "z.B. BAK Zentrale-Kiel, Standort Hamburg..."],
+  partners: ["Partner-Name *", "z.B. Max Mustermann, Firma XY..."],
 };
 
-export default function CalendarManagement({ api, catalogs, locations, participants, reload, initialSection = "rooms", sourceCalendar = "" }) {
-  const [section, setSection] = useState(initialSection);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(initial[initialSection]);
-  const [status, setStatus] = useState("");
+export function CalendarRecordForm({ section, item, locations, participants, api, onSaved, onClose }) {
+  const [form, setForm] = useState({
+    ...initial[section],
+    ...Object.fromEntries(Object.keys(initial[section]).filter((key) => key in (item ?? {})).map((key) => [key, item[key]])),
+    ...(section === "programs" ? { content_text: item?.raw_content ?? "" } : {}),
+    ...(section === "partners" ? { password: "" } : {}),
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [copy, setCopy] = useState({
-    source_calendar_id: sourceCalendar, target_calendar_id: "", start_date: "", end_date: "",
-    offset_days: 0, include_participant: false, include_lecturer: false, include_room: false,
-  });
+  const expandedSave = !["calendars", "programs"].includes(section);
+  const swatches = section === "calendars" ? calendarColors : roomColors;
 
-  function select(key, item = null) {
-    setSection(key);
-    setEditing(item?.id ?? null);
-    setForm(item ? { ...initial[key], ...item, content_text: item.raw_content ?? "", password: "" } : initial[key]);
-    setStatus("");
-    setError("");
+  function change(key, value) {
+    setForm((previous) => ({ ...previous, [key]: value }));
   }
 
-  async function perform(action, message) {
+  async function submit(event) {
+    event.preventDefault();
     setBusy(true);
-    setStatus("");
     setError("");
     try {
-      const result = await action();
-      await reload();
-      setStatus(typeof message === "function" ? message(result.data) : message);
+      const data = { ...form };
+      if (section === "rooms") data.capacity = form.capacity ? Number(form.capacity) : null;
+      if (section === "partners" && !data.password) delete data.password;
+      if (item) await api.put(section + "/" + item.id, data);
+      else await api.post(section, data);
+      await onSaved();
     } catch (error) {
       setError(error.response?.data?.detail || "Änderung konnte nicht gespeichert werden.");
     } finally {
@@ -61,145 +68,150 @@ export default function CalendarManagement({ api, catalogs, locations, participa
     }
   }
 
-  function submit(event) {
-    event.preventDefault();
-    const data = { ...form };
-    if (section === "rooms") data.capacity = form.capacity ? Number(form.capacity) : null;
-    if (section === "partners" && !data.password) delete data.password;
-    perform(async () => {
-      const result = editing ? await api.put(section + "/" + editing, data) : await api.post(section, data);
-      select(section);
-      return result;
-    }, "Gespeichert.");
-  }
-
-  function field(key, label, type = "text", required = false) {
-    return <label className="form-group">
+  function field(key, label, placeholder, type = "text", required = false) {
+    return <label className="form-group block">
       <span className="form-label">{label}</span>
-      <input className="form-input" type={type} required={required} value={form[key] ?? ""}
+      <input className="form-input" type={type} required={required} value={form[key] ?? ""} placeholder={placeholder}
         min={type === "number" ? 1 : undefined} minLength={type === "password" ? 14 : undefined}
         autoComplete={type === "password" ? "new-password" : undefined}
-        onChange={(event) => setForm({ ...form, [key]: event.target.value })} />
+        onChange={(event) => change(key, event.target.value)} />
     </label>;
   }
   function toggle(key, label) {
-    return <label className="flex items-center gap-2">
-      <input type="checkbox" checked={Boolean(form[key])} onChange={(event) => setForm({ ...form, [key]: event.target.checked })} />
+    return <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={Boolean(form[key])} onChange={(event) => change(key, event.target.checked)} />
       {label}
     </label>;
   }
+  const optional = <span className="text-xs text-muted-foreground">(optional)</span>;
 
-  return <div className="space-y-5">
-    <nav className="flex flex-wrap gap-2" aria-label="Verwaltungsbereiche">
-      {Object.keys(catalogs).map((key) => <button key={key} type="button" disabled={busy}
-        className={`btn ${section === key ? "btn-primary" : "btn-secondary"}`} aria-pressed={section === key}
-        onClick={() => select(key)}>{labels[key]}</button>)}
-    </nav>
-    {error && <p role="alert" className="text-error">{error}</p>}
-    {status && <p role="status">{status}</p>}
-    <ul className="space-y-2 max-h-60 overflow-y-auto">
-      {catalogs[section].map((item) => <li className="list-item flex flex-wrap gap-2" key={item.id}>
-        <span className="flex-1">{item.name}
-          {item.is_main && <small className="ml-2">Hauptstandort</small>}
-          {item.is_active === false && <small className="ml-2">Inaktiv</small>}
-          {section === "partners" && <small className="ml-2">{locations.find((location) => location.id === item.location_id)?.name}</small>}
-          {section === "programs" && <small className="ml-2">{item.total_ue} UE</small>}
-        </span>
-        {section === "calendars" && <button className="btn btn-ghost text-sm" disabled={busy}
-          onClick={() => perform(() => api.patch("calendars/" + item.id + "/toggle"), "Sichtbarkeit aktualisiert.")}>
-          {item.is_active ? "Ausblenden" : "Einblenden"}
-        </button>}
-        <button className="btn btn-secondary text-sm" disabled={busy} onClick={() => select(section, item)}>Bearbeiten</button>
-        <button className="btn btn-ghost text-error text-sm" disabled={busy}
-          onClick={() => {
-            if (window.confirm(item.name + " löschen?")) {
-              void perform(async () => {
-                const result = await api.delete(section + "/" + item.id);
-                if (editing === item.id) select(section);
-                return result;
-              }, "Gelöscht.");
-            }
-          }}>Löschen</button>
-      </li>)}
-    </ul>
-    <form className="space-y-3 rounded-lg border border-border p-4" onSubmit={submit}>
-      <h3 className="font-semibold">{editing ? "Eintrag bearbeiten" : "Neuer Eintrag"}</h3>
-      {field("name", "Name", "text", true)}
-      {section === "locations" && <>{field("address", "Adresse")}{toggle("is_main", "Hauptstandort")}</>}
-      {section === "rooms" && <>{field("capacity", "Kapazität", "number")}{field("color", "Farbe", "color")}</>}
-      {["rooms", "calendars", "programs"].includes(section) && field("description", "Beschreibung")}
-      {section === "programs" && <>
-        <label className="form-group">
-          <span className="form-label">Lehrplantext</span>
-          <textarea className="form-input min-h-24" value={form.content_text} maxLength={30000}
-            onChange={(event) => setForm({ ...form, content_text: event.target.value })} />
-        </label>
-        {editing && form.topics?.length > 0 && <ul className="list-disc pl-5 text-sm">
-          {form.topics.map((topic) => <li key={topic.order}>{topic.title} · {topic.suggested_ue} UE</li>)}
-        </ul>}
+  return <form onSubmit={submit}>
+    <fieldset disabled={busy} className="space-y-4">
+      {field("name", ...nameFields[section], "text", true)}
+      {section === "rooms" && <>
+        {field("capacity", <>Kapazität {optional}</>, "Anzahl Plätze", "number")}
+        {field("description", <>Beschreibung {optional}</>, "z.B. Mit Beamer, Whiteboard...")}
       </>}
-      {section === "calendars" && <>{field("color", "Farbe", "color")}
-        <SelectRecord label="Teilnehmer" value={form.participant_id} options={participants}
-          onChange={(participant_id) => setForm({ ...form, participant_id })} />
+      {section === "locations" && <>
+        {field("address", <>Adresse {optional}</>, "Straße, PLZ Ort")}
+        {item && toggle("is_main", "Hauptstandort")}
       </>}
       {section === "partners" && <>
-        {field("email", "E-Mail", "email", true)}
-        {field("password", editing ? "Neues Passwort (optional)" : "Passwort (mind. 14 Zeichen)", "password", !editing)}
-        <SelectRecord label="Standort" options={locations} value={form.location_id} required empty="Auswählen"
-          onChange={(location_id) => setForm({ ...form, location_id })} />
+        {field("email", "E-Mail (Login) *", "partner@example.de", "email", true)}
+        {field("password", item ? "Neues Passwort (optional)" : "Passwort *", "********", "password", !item)}
+        <SelectRecord label="Standort *" options={locations} value={form.location_id} required empty="Standort auswählen..."
+          onChange={(value) => change("location_id", value)} />
       </>}
-      {["rooms", "calendars", "partners"].includes(section) && toggle("is_active", "Aktiv")}
-      <div className="flex gap-2">
-        <button type="submit" className="btn btn-primary" disabled={busy}>Speichern</button>
-        {editing && <button type="button" className="btn btn-secondary" onClick={() => select(section)}>Abbrechen</button>}
-      </div>
-    </form>
-    {section === "locations" && <button className="btn btn-secondary" disabled={busy}
-      onClick={() => {
-        if (window.confirm("Alle Einträge ohne Standort dem Hauptstandort zuordnen?")) {
-          void perform(() => api.post("locations/migrate", {}), ({ migrated }) => migrated + " Einträge zugeordnet.");
-        }
-      }}>Bestehende Einträge dem Hauptstandort zuordnen</button>}
-    {section === "calendars" && catalogs.calendars.length > 0 &&
-      <form className="space-y-3 rounded-lg border border-border p-4" ref={sourceCalendar ? (element) => {
-        element?.scrollIntoView({ block: "nearest" });
-      } : undefined} onSubmit={(event) => {
-        event.preventDefault();
-        void perform(() => api.post("calendars/copy", {
-          ...copy, source_calendar_id: copy.source_calendar_id || null,
-          start_date: copy.start_date || null, end_date: copy.end_date || null,
-          include_participant: Boolean(copy.offset_days && copy.include_participant),
-          include_lecturer: Boolean(copy.offset_days && copy.include_lecturer),
-          include_room: Boolean(copy.offset_days && copy.include_room),
-        }), ({ copied }) => copied + " Termine kopiert.");
-      }}>
-        <h3 className="font-semibold">Termine kopieren</h3>
-        <SelectRecord label="Quellkalender" options={catalogs.calendars} empty="Alle Kalender"
-          value={copy.source_calendar_id} onChange={(source_calendar_id) => setCopy({ ...copy, source_calendar_id })} />
-        <SelectRecord label="Zielkalender" options={catalogs.calendars.filter((item) => item.id !== copy.source_calendar_id)} required
-          value={copy.target_calendar_id} onChange={(target_calendar_id) => setCopy({ ...copy, target_calendar_id })} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[["start_date", "Von"], ["end_date", "Bis"]].map(([key, label]) => <label className="form-group" key={key}>
-            <span className="form-label">{label}</span><input type="date" className="form-input" value={copy[key]}
-              onChange={(event) => setCopy({ ...copy, [key]: event.target.value })} />
-          </label>)}
+      {["rooms", "calendars"].includes(section) && <fieldset className="form-group">
+        <legend className="form-label">Farbe</legend>
+        <div className="flex flex-wrap gap-2">
+          {[...new Set([...swatches, form.color])].map((color) => (
+            <button type="button" className={`w-8 h-8 rounded-full ${form.color === color ? "ring-2 ring-offset-2 ring-primary" : ""}`}
+              key={color} style={{ backgroundColor: color }} aria-label={`Farbe ${color}`}
+              aria-pressed={form.color === color} onClick={() => change("color", color)} />
+          ))}
         </div>
-        <label className="form-group">
-          <span className="form-label">Termine um Tage verschieben</span>
-          <input type="number" className="form-input" min={-366} max={366} value={copy.offset_days}
-            onChange={(event) => setCopy({ ...copy, offset_days: Number(event.target.value) })} />
+      </fieldset>}
+      {section === "calendars" && item && <>
+        {field("description", <>Beschreibung {optional}</>)}
+        <SelectRecord label="Teilnehmer" value={form.participant_id} options={participants}
+          onChange={(value) => change("participant_id", value)} />
+      </>}
+      {section === "programs" && <>
+        {field("description", <>Beschreibung {optional}</>, "Kurze Beschreibung der Maßnahme")}
+        <label className="form-group block">
+          <span className="form-label">Lehrplan / Inhalte <small className="text-muted-foreground">(Die KI analysiert und erstellt Themen)</small></span>
+          <textarea className="form-input min-h-[150px] resize-y" value={form.content_text} maxLength={30000}
+            placeholder={"Fügen Sie hier den Lehrplan ein. Die KI extrahiert automatisch die Themen mit empfohlenen Unterrichtseinheiten.\n\nBeispiel:\n- Excel Grundlagen: Zellen, Formeln, Formatierung\n- Pivot-Tabellen erstellen und analysieren"}
+            onChange={(event) => change("content_text", event.target.value)} />
         </label>
-        <div className="flex flex-wrap gap-3">
-          {[
-            ["include_participant", "Teilnehmer übernehmen"], ["include_lecturer", "Dozenten übernehmen"],
-            ["include_room", "Räume übernehmen"],
-          ].map(([key, label]) => <label key={key} className="flex items-center gap-2">
-            <input type="checkbox" checked={copy[key]} disabled={!copy.offset_days}
-              onChange={(event) => setCopy({ ...copy, [key]: event.target.checked })} />{label}
-          </label>)}
+        <div className="bg-info/10 rounded-lg p-3 text-sm text-muted-foreground">
+          <strong className="block text-info mb-1">Hinweis:</strong>
+          Die KI analysiert den Lehrplan und erstellt eine Liste der Themen mit empfohlenen UE (Unterrichtseinheiten).
         </div>
-        <p className="text-sm text-muted-foreground">Mit einer Datumsverschiebung können Zuordnungen übernommen werden. Bei belegten Zeiten wird die Kopie abgebrochen.</p>
-        <button className="btn btn-primary" disabled={busy}>Kopieren</button>
-      </form>}
-  </div>;
+        {item?.topics?.length > 0 && <ul className="list-disc pl-5 text-sm">
+          {item.topics.map((topic) => <li key={topic.order}>{topic.title} · {topic.suggested_ue} UE</li>)}
+        </ul>}
+      </>}
+      {item && ["rooms", "calendars", "partners"].includes(section) && toggle("is_active", "Aktiv")}
+      {error && <p role="alert" className="text-error text-sm">{error}</p>}
+      <div className={`flex gap-3 ${expandedSave ? "pt-4" : ""}`}>
+        <button type="button" className={`btn btn-secondary ${expandedSave ? "order-last" : "flex-1"}`} onClick={onClose}>Abbrechen</button>
+        <button type="submit" className="btn btn-primary flex-1">
+          {section === "programs" && !item ? <BookOpen size={18} /> : <Check size={18} />}
+          {busy ? "Speichert..." : item || expandedSave ? "Speichern" : section === "programs" ? "Maßnahme erstellen" : "Erstellen"}
+        </button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+export function CalendarCopyForm({ source, calendars, api, onCopied, onClose }) {
+  const [options, setOptions] = useState({
+    start_date: "", end_date: "", offset_days: 0,
+    include_participant: false, include_lecturer: false, include_room: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const targets = calendars.filter((calendar) => calendar.id !== source.id);
+
+  function change(key, value) {
+    setOptions((previous) => ({ ...previous, [key]: value }));
+  }
+
+  async function copyTo(target) {
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await api.post("calendars/copy", {
+        ...options,
+        source_calendar_id: source.id,
+        target_calendar_id: target.id,
+        start_date: options.start_date || null,
+        end_date: options.end_date || null,
+        include_participant: Boolean(options.offset_days && options.include_participant),
+        include_lecturer: Boolean(options.offset_days && options.include_lecturer),
+        include_room: Boolean(options.offset_days && options.include_room),
+      });
+      await onCopied(data.copied);
+    } catch (error) {
+      setError(error.response?.data?.detail || "Termine konnten nicht kopiert werden.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <fieldset disabled={busy} className="space-y-4">
+    <p className="text-muted-foreground">Alle Termine aus <strong>{source.name}</strong> in einen anderen Kalender kopieren:</p>
+    {targets.length ? <div className="space-y-2">
+      {targets.map((target) => <button type="button" key={target.id} onClick={() => copyTo(target)}
+        className="w-full p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 flex items-center gap-3">
+        <span className="w-4 h-4 rounded-full" style={{ backgroundColor: target.color }} />
+        <span className="flex-1 text-left">{target.name}</span>
+        <Copy size={16} className="text-muted-foreground" />
+      </button>)}
+    </div> : <p className="py-4 text-center text-muted-foreground">Keine anderen Kalender vorhanden. Erstellen Sie zuerst einen neuen Kalender.</p>}
+    {targets.length > 0 && <details className="text-sm space-y-3">
+      <summary className="cursor-pointer text-muted-foreground">Kopieroptionen</summary>
+      <div className="grid gap-3 grid-cols-2">
+        {[["start_date", "Von"], ["end_date", "Bis"]].map(([key, label]) => <label className="form-group" key={key}>
+          <span className="form-label">{label}</span><input type="date" className="form-input" value={options[key]}
+            onChange={(event) => change(key, event.target.value)} />
+        </label>)}
+      </div>
+      <label className="form-group block">
+        <span className="form-label">Termine um Tage verschieben</span>
+        <input type="number" className="form-input" min={-366} max={366} value={options.offset_days}
+          onChange={(event) => change("offset_days", Number(event.target.value))} />
+      </label>
+      {[["include_participant", "Teilnehmer"], ["include_lecturer", "Dozenten"], ["include_room", "Räume"]].map(([key, label]) => (
+        <label key={key} className="flex items-center gap-2">
+          <input type="checkbox" checked={options[key]} disabled={!options.offset_days} onChange={(event) => change(key, event.target.checked)} />
+          {label} übernehmen
+        </label>
+      ))}
+    </details>}
+    {error && <p className="text-error" role="alert">{error}</p>}
+    <button type="button" className="btn btn-secondary w-full" onClick={onClose}>Abbrechen</button>
+  </fieldset>;
 }

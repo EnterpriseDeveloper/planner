@@ -1,14 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { Repeat } from "lucide-react";
+import { calendarDate, readCalendarDate } from "./calendar-date";
 import { SelectRecord } from "./CalendarManagement";
 
 const days = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
 export default function SeriesPlanner({ api, startDate, lecturers, participants, calendars, rooms, onSaved }) {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(() => {
+    const end = readCalendarDate(startDate);
+    end.setDate(end.getDate() + 30);
+    return {
     title: "Unterricht", participant_id: "", lecturer_id: "", calendar_id: "", room_id: "",
-    start_date: startDate, end_date: startDate, ue_count: 2, day_times: {}, notes: "",
+    start_date: startDate, end_date: calendarDate(end), ue_count: 2, day_times: {}, notes: "",
+    };
   });
   const [preview, setPreview] = useState(null);
   const [selected, setSelected] = useState([]);
@@ -46,6 +52,10 @@ export default function SeriesPlanner({ api, startDate, lecturers, participants,
   }
 
   return <div className="space-y-4">
+    <div className="planner-intro">
+      <h3><Repeat size={20} /> Wiederkehrende Termine planen</h3>
+      <p>z.B. „Jeden Dienstag und Donnerstag um 14:00 Uhr von August bis September“</p>
+    </div>
     {error && <p role="alert" className="text-error">{error}</p>}
     <form onSubmit={(event) => {
       event.preventDefault();
@@ -56,24 +66,17 @@ export default function SeriesPlanner({ api, startDate, lecturers, participants,
       });
     }}>
       <fieldset disabled={busy} className="space-y-4">
-        {field("title", "Titel")}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[
-            ["participant_id", "Teilnehmer", participants], ["lecturer_id", "Dozent", lecturers],
-            ["calendar_id", "Kalender", calendars], ["room_id", "Raum", rooms],
-          ].map(([key, label, options]) => <SelectRecord key={key} label={label} value={form[key]} options={options}
-            required={key === "participant_id"} onChange={(value) => change(key, value)} />)}
-          {field("start_date", "Erster Tag", "date")}
-          {field("end_date", "Letzter Tag", "date")}
-          {field("ue_count", "UE pro Termin", "number")}
-          {field("notes", "Notizen")}
+        <div className="grid grid-cols-2 gap-4">
+          {field("start_date", "Von Datum *", "date")}
+          {field("end_date", "Bis Datum *", "date")}
         </div>
         <fieldset className="space-y-2">
-          <legend className="form-label">Wochentage und Startzeiten</legend>
-          {days.map((name, day) => <div key={name} className="grid grid-cols-2 gap-3 items-center">
-            <label className="flex gap-2 items-center">
-              <input type="checkbox" checked={Object.hasOwn(form.day_times, day)}
-                onChange={(event) => changeDay(day, event.target.checked ? "09:00" : null)} />{name}
+          <legend className="form-label">Wochentage &amp; Uhrzeiten *</legend>
+          <p className="text-xs text-muted-foreground">Wählen Sie einen Wochentag und legen Sie die Startzeit fest.</p>
+          {days.map((name, day) => <div key={name} className="grid grid-cols-2 gap-3 items-center rounded-lg bg-accent/50 px-3 min-h-12">
+            <label className="flex gap-3 items-center min-h-12">
+              <input type="checkbox" className="w-6 h-6 accent-primary" checked={Object.hasOwn(form.day_times, day)}
+                onChange={(event) => changeDay(day, event.target.checked ? "14:00" : null)} />{name}
             </label>
             {Object.hasOwn(form.day_times, day) && <input type="time" aria-label={name + " Startzeit"}
               className="form-input" value={form.day_times[day]} required onChange={(event) => {
@@ -81,6 +84,16 @@ export default function SeriesPlanner({ api, startDate, lecturers, participants,
               }} />}
           </div>)}
         </fieldset>
+        {field("ue_count", "Dauer pro Termin (UE)", "number")}
+        {field("title", "Titel")}
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            ["participant_id", "Teilnehmer *", participants], ["lecturer_id", "Dozent", lecturers],
+            ["calendar_id", "Kalender", calendars], ["room_id", "Raum", rooms],
+          ].map(([key, label, options]) => <SelectRecord key={key} label={label} value={form[key]} options={options}
+            required={key === "participant_id"} onChange={(value) => change(key, value)} />)}
+        </div>
+        {field("notes", "Notizen")}
         <button type="submit" className="btn btn-primary" disabled={!Object.keys(form.day_times).length}>Vorschau prüfen</button>
       </fieldset>
     </form>

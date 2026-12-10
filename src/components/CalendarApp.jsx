@@ -1,33 +1,31 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useId, useRef } from "react";
 import axios from "axios";
-import Image from "next/image";
-import CalendarManagement, { SelectRecord } from "./CalendarManagement";
+import { CalendarCopyForm, CalendarRecordForm, SelectRecord } from "./CalendarManagement";
+import CalendarSidebar from "./CalendarSidebar";
 import SeriesPlanner from "./SeriesPlanner";
 import CalendarTimeline from "./CalendarTimeline";
 import { calendarDate, readCalendarDate } from "./calendar-date";
 import { SignOutButton } from "./SignOutButton";
 import {
-  Calendar as CalendarIcon,
-  Copy,
-  Users,
-  GraduationCap,
   Plus,
   ChevronLeft,
   ChevronRight,
   Sparkles,
   Trash2,
-  Edit,
   X,
   Check,
   Download,
   FileText,
   FileSpreadsheet,
-  User,
   CalendarDays,
   LayoutGrid,
-  List
+  List,
+  Lock,
+  MessageCircle,
+  Repeat,
+  Send
 } from "lucide-react";
 
 const API = "/api";
@@ -56,28 +54,32 @@ function makeApi(locationId) {
   return axios.create({ baseURL: API, params: locationId ? { location_id: locationId } : {} });
 }
 
-// Modal Component
 const Modal = ({ isOpen, onClose, title, children, wide }) => {
+  const dialog = useRef(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!isOpen || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose} data-testid="modal-overlay">
-      <div
-        className={`modal-content ${wide ? 'max-w-3xl' : 'max-w-lg'}`}
-        onClick={e => e.stopPropagation()}
-        data-testid="modal-content"
-      >
-        <div className="flex justify-between items-center p-6 border-b border-border">
-          <h2 className="text-xl font-heading font-bold">{title}</h2>
-          <button onClick={onClose} aria-label="Schließen" className="btn-ghost p-2 rounded-full" data-testid="modal-close-btn">
-            <X size={20} />
-          </button>
-        </div>
-        <div className="p-6 max-h-[80vh] overflow-y-auto">
-          {children}
-        </div>
+    <dialog ref={dialog} className={`modal-content ${wide ? "modal-wide" : ""}`}
+      aria-labelledby={titleId} data-testid="modal-content"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="flex items-center justify-between p-6 border-b border-border">
+        <h2 id={titleId} className="text-xl font-heading font-bold">{title}</h2>
+        <button type="button" onClick={onClose} aria-label="Schließen" className="btn-ghost p-2 rounded-full" data-testid="modal-close-btn">
+          <X size={20} />
+        </button>
       </div>
-    </div>
+      <div className="modal-body p-6 overflow-y-auto">{children}</div>
+    </dialog>
   );
 };
 
@@ -222,8 +224,8 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="form-group">
-        <label className="form-label">Name</label>
-        <input
+        <label htmlFor="lecturer-name" className="form-label">Name *</label>
+        <input id="lecturer-name"
           type="text"
           value={form.name}
           onChange={e => setForm({ ...form, name: e.target.value })}
@@ -232,6 +234,24 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
           required
           data-testid="lecturer-name-input"
         />
+      </div>
+      <div className="border border-border rounded-lg p-4 bg-accent/30">
+        <h3 className="font-medium mb-3 flex items-center gap-2"><Lock size={16} /> Zugangsdaten (optional)</h3>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label>
+            <span className="form-label">E-Mail</span>
+            <input type="email" className="form-input" placeholder="dozent@email.de" value={form.email} required={Boolean(form.password)}
+              onChange={(event) => setForm({ ...form, email: event.target.value })} />
+          </label>
+          <label>
+            <span className="form-label">{lecturer?.user ? "Neues Passwort" : "Passwort"}</span>
+            <input type="password" autoComplete="new-password" minLength={14} maxLength={128}
+              placeholder={lecturer?.user ? "(unverändert)" : "Passwort setzen"}
+              required={Boolean(form.email && !lecturer?.user)} className="form-input" value={form.password}
+              onChange={(event) => setForm({ ...form, password: event.target.value })} />
+          </label>
+        </div>
+        <p className="text-xs text-muted-foreground mt-2">Mit diesen Daten kann sich der Dozent einloggen und seine Termine sehen.</p>
       </div>
       <div className="form-group">
         <label className="form-label">Farbe</label>
@@ -256,20 +276,6 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
           placeholder="Notizen zum Dozenten..."
         />
       </div>
-      <fieldset className="space-y-3 rounded-lg border border-border p-3">
-        <legend className="form-label">Dozentenzugang (optional)</legend>
-        <label className="form-group">
-          <span className="form-label">E-Mail</span>
-          <input type="email" className="form-input" value={form.email} required={Boolean(form.password)}
-            onChange={(event) => setForm({ ...form, email: event.target.value })} />
-        </label>
-        <label className="form-group">
-          <span className="form-label">{lecturer?.user ? "Neues Passwort" : "Passwort (mind. 14 Zeichen)"}</span>
-          <input type="password" autoComplete="new-password" minLength={14} maxLength={128}
-            required={Boolean(form.email && !lecturer?.user)} className="form-input" value={form.password}
-            onChange={(event) => setForm({ ...form, password: event.target.value })} />
-        </label>
-      </fieldset>
       {error && <p role="alert" className="text-error">{error}</p>}
       <UnavailabilityEditor
         unavailabilities={form.unavailabilities}
@@ -294,10 +300,21 @@ const ParticipantForm = ({ participant, onSave, onClose }) => {
     notes: participant?.notes || ''
   });
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    await onSave(form);
-  };
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(form);
+    } catch (error) {
+      setError(apiError(error, "Teilnehmer konnte nicht gespeichert werden."));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -361,9 +378,10 @@ const ParticipantForm = ({ participant, onSave, onClose }) => {
         unavailabilities={form.unavailabilities}
         onChange={unavailabilities => setForm({ ...form, unavailabilities })}
       />
+      {error && <p role="alert" className="text-error">{error}</p>}
       <div className="flex gap-3 pt-4">
         <button type="button" onClick={onClose} className="btn btn-secondary flex-1">Abbrechen</button>
-        <button type="submit" className="btn btn-primary flex-1"><Check size={18} /> Speichern</button>
+        <button type="submit" disabled={saving} className="btn btn-primary flex-1"><Check size={18} /> Speichern</button>
       </div>
     </form>
   );
@@ -670,9 +688,13 @@ const EventForm = ({ event, lecturers, participants, calendars, rooms, onSave, o
   );
 };
 
-// AI Suggestions Modal - NUR mit Datei-Upload
-const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendars, rooms, api, onCreateEvents }) => {
-  const [form, setForm] = useState({
+const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendars, rooms, programs, api, onCreateEvents, today, onSeriesSaved }) => {
+  const [mode, setMode] = useState("chat");
+  const [hasOpenedSeries, setHasOpenedSeries] = useState(false);
+  const [form, setForm] = useState(() => {
+    const end = readCalendarDate(today);
+    end.setDate(end.getDate() + 60);
+    return {
     participant_id: '',
     program_id: '',
     calendar_id: '',
@@ -684,16 +706,16 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     approved_ue: '',
     lecturer_ids: [],
     no_lecturer: false,
-    ue_per_session: 1,
-    start_date: calendarDate(new Date()),
-    end_date: calendarDate(new Date(Date.now() + 60*24*60*60*1000)),
-    curriculum_text: ''
+    ue_per_session: 2,
+    start_date: today,
+    end_date: calendarDate(end),
+    curriculum_text: ""
+    };
   });
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [selectedSuggestions, setSelectedSuggestions] = useState([]);
   const [suggestionError, setSuggestionError] = useState("");
-  const [programs, setPrograms] = useState([]);
   const [command, setCommand] = useState("");
   const [commandSummary, setCommandSummary] = useState("");
 
@@ -729,15 +751,6 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     }
   }
 
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    api.get("programs")
-      .then(({ data }) => { if (active) setPrograms(data); })
-      .catch((error) => { if (active) setSuggestionError(apiError(error, "Maßnahmen konnten nicht geladen werden.")); });
-    return () => { active = false; };
-  }, [api, isOpen]);
-
   const selectedProgram = programs.find((program) => program.id === form.program_id);
   const approvedUnits = form.approved_ue === "" ? undefined : Number(form.approved_ue);
   const invalidUnits = approvedUnits !== undefined &&
@@ -756,7 +769,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
     if (form.sessions_count) return Number(form.sessions_count);
     const start = new Date(form.start_date);
     const end = new Date(form.end_date);
-    const weeks = Math.ceil((end - start) / (7 * 24 * 60 * 60 * 1000));
+    const weeks = Math.ceil(((end - start) / 86400000 + 1) / 7);
     return Math.max(1, weeks * form.sessions_per_week);
   };
 
@@ -856,174 +869,137 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
 
   const getLecturerById = (id) => lecturers.find(l => l.id === id);
 
-  const getDateRangeInfo = () => {
-    const start = new Date(form.start_date);
-    const end = new Date(form.end_date);
-    const days = Math.ceil((end - start) / (24 * 60 * 60 * 1000));
-    const weeks = Math.ceil(days / 7);
-    return { days, weeks };
-  };
+  const days = Math.round((new Date(form.end_date) - new Date(form.start_date)) / 86400000) + 1;
+  const weeks = Math.max(0, Math.ceil(days / 7)) || 0;
+  const update = (key, value) => updateForm({ ...form, [key]: value });
+  const canGenerate = !invalidUnits && form.participant_id && weeks > 0 && (form.no_lecturer || form.lecturer_ids.length);
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="KI-Terminplanung" wide>
-      {suggestionError && <p role="alert" className="text-error">{suggestionError}</p>}
-      <fieldset className="space-y-4" disabled={loading}>
-        <div className="space-y-2 rounded-lg border border-border p-4">
-          <label className="form-label" htmlFor="planning-command">Planung per Freitext</label>
-          <textarea id="planning-command" className="form-input" value={command} maxLength={2000}
-            placeholder="Zum Beispiel: Drei Termine à 2 UE ab nächster Woche, nur nachmittags"
-            onChange={(event) => setCommand(event.target.value)} />
-          <button type="button" className="btn btn-secondary" disabled={loading || !command.trim()} onClick={interpretCommand}>
-            Befehl übernehmen
-          </button>
-          {commandSummary && <p role="status">{commandSummary}</p>}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SelectRecord label="Kalender" options={calendars} value={form.calendar_id}
-            onChange={(calendar_id) => updateForm({ ...form, calendar_id })} />
-          <SelectRecord label="Raum" options={rooms.filter((room) => room.is_active)} value={form.room_id}
-            onChange={(room_id) => updateForm({ ...form, room_id })} />
-          {[["earliest_start", "Frühestens ab"], ["latest_end", "Spätestens bis"]].map(([key, label]) => (
-            <label key={key} className="form-group"><span className="form-label">{label}</span>
-              <input type="time" className="form-input" value={form[key]}
-                onChange={(event) => updateForm({ ...form, [key]: event.target.value })} />
-            </label>
-          ))}
-          <label className="form-group"><span className="form-label">Termine pro Woche</span>
-            <select className="form-input" value={form.sessions_per_week}
-              onChange={(event) => updateForm({ ...form, sessions_count: "", sessions_per_week: Number(event.target.value) })}>
-              {[1, 2, 3, 4, 5].map((count) => <option key={count} value={count}>{count}</option>)}
-            </select>
-          </label>
-          <label className="form-group"><span className="form-label">Anzahl Termine (optional)</span>
-            <input type="number" min={1} max={250} className="form-input" value={form.sessions_count}
-              onChange={(event) => updateForm({ ...form, sessions_count: event.target.value })} />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="form-group">
-            <label className="form-label">Teilnehmer</label>
-            <select
-              value={form.participant_id}
-              onChange={e => updateForm({ ...form, participant_id: e.target.value })}
-              className="form-input"
-            >
-              <option value="">Auswählen...</option>
-              {participants.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
+    <Modal isOpen={isOpen} onClose={handleClose} title="KI-Terminplanung">
+      <nav className="planner-tabs flex bg-accent rounded-lg p-1 mb-4" aria-label="Planungsmodus">
+        {[["chat", "Chat-Befehl", MessageCircle], ["manual", "Manuelle Eingabe", Sparkles], ["series", "Serienplanung", Repeat]]
+          .map(([key, label, Icon]) => <button key={key} type="button" className={`planner-tab ${key === mode ? "bg-surface shadow-sm" : "text-muted-foreground"}`}
+            aria-pressed={key === mode} disabled={loading} onClick={() => { setMode(key); if (key === "series") setHasOpenedSeries(true); }}>
+            <Icon size={16} className="shrink-0" /> {label}
+          </button>)}
+      </nav>
+      <div hidden={mode !== "series"}>
+        {hasOpenedSeries && <SeriesPlanner api={api} startDate={today} lecturers={lecturers}
+          participants={participants} calendars={calendars} rooms={rooms} onSaved={onSeriesSaved} />}
+      </div>
+      {mode !== "series" && <fieldset className="space-y-4" disabled={loading}>
+        {suggestionError && <p role="alert" className="text-error text-sm">{suggestionError}</p>}
+        {mode === "chat" ? <>
+          <div className="planner-intro">
+            <h3><MessageCircle size={20} /> Beschreiben Sie Ihre Terminwünsche</h3>
+            <p>z.B. „Mach 10 Termine ab nächster Woche, 2 UE pro Termin, nur nachmittags“</p>
           </div>
-          <div className="form-group">
-            <label className="form-label">UE pro Termin</label>
-            <select
-              value={form.ue_per_session}
-              onChange={e => updateForm({ ...form, ue_per_session: parseInt(e.target.value) })}
-              className="form-input"
-            >
-              <option value={1}>1 UE (45 Min)</option>
-              <option value={2}>2 UE (90 Min)</option>
-              <option value={3}>3 UE (135 Min)</option>
-              <option value={4}>4 UE (180 Min)</option>
-              {![1, 2, 3, 4].includes(form.ue_per_session) && (
-                <option value={form.ue_per_session}>{Math.round(form.ue_per_session * UE_MINUTES)} Min</option>
-              )}
-            </select>
+          <SelectRecord label="Teilnehmer (optional vorab wählen)" options={participants} value={form.participant_id}
+            empty="Im Chat-Befehl angeben..." onChange={(value) => {
+              update("participant_id", value);
+              setCommandSummary("");
+            }} />
+          <form className="flex items-center gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            if (command.trim()) void interpretCommand();
+          }}>
+            <input id="planning-command" aria-label="Terminwunsch" className="form-input" value={command} maxLength={2000}
+              placeholder="Schreiben Sie Ihren Terminwunsch..." onChange={(event) => {
+                setCommand(event.target.value);
+                setCommandSummary("");
+                setSuggestions([]);
+                setSelectedSuggestions([]);
+                setSuggestionError("");
+              }} />
+            <button type="submit" className="btn btn-primary shrink-0" disabled={!command.trim()} aria-label="Terminwunsch senden">
+              <Send size={18} />
+            </button>
+          </form>
+          {commandSummary && <>
+            <p className="text-sm" role="status">{commandSummary}</p>
+            <button type="button" className="btn btn-secondary" onClick={() => setMode("manual")}>Angaben prüfen</button>
+          </>}
+        </> : <>
+          <div className="planner-intro">
+            <h3><Sparkles size={20} /> Intelligente Terminplanung</h3>
+            <p>Die KI berücksichtigt automatisch <strong>Verhinderungen, geblockte Termine, Dozenten-Verfügbarkeit</strong>.</p>
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="form-group">
-            <label htmlFor="planning-program" className="form-label">Maßnahme</label>
-            <select id="planning-program" className="form-input" value={form.program_id}
-              onChange={event => updateForm({ ...form, program_id: event.target.value })}>
-              <option value="">Keine Maßnahme</option>
-              {programs.map(program => <option key={program.id} value={program.id}>{program.name}</option>)}
-            </select>
-          </div>
-          <div className="form-group">
-            <label htmlFor="planning-approved-ue" className="form-label">Genehmigte UE</label>
-            <input id="planning-approved-ue" className="form-input" type="number" min="1" max="2500"
-              value={form.approved_ue} placeholder={selectedProgram?.total_ue ? String(selectedProgram.total_ue) : "Optional"}
-              onChange={event => updateForm({ ...form, approved_ue: event.target.value })} />
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Dozent(en) <span className="text-xs text-muted-foreground">(optional)</span></label>
-          <div className="space-y-1 max-h-32 overflow-y-auto border border-border rounded-lg p-2">
-            <label className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${form.no_lecturer ? 'bg-muted' : 'hover:bg-accent'}`}>
-              <input
-                type="checkbox"
-                checked={form.no_lecturer}
-                onChange={() => updateForm({ ...form, no_lecturer: !form.no_lecturer, lecturer_ids: [] })}
-                className="w-4 h-4"
-              />
-              <span className="text-muted-foreground">Kein Dozent</span>
-            </label>
-            {!form.no_lecturer && lecturers.map(l => (
-              <label key={l.id} className={`flex items-center gap-3 p-2 rounded-md cursor-pointer transition-colors ${form.lecturer_ids.includes(l.id) ? 'bg-primary/10' : 'hover:bg-accent'}`}>
-                <input
-                  type="checkbox"
-                  checked={form.lecturer_ids.includes(l.id)}
-                  onChange={() => toggleLecturer(l.id)}
-                  className="w-4 h-4"
-                />
-                <div className="w-4 h-4 rounded-full" style={{ backgroundColor: l.color }} />
-                <span>{l.name}</span>
+          <SelectRecord label="Teilnehmer *" options={participants} value={form.participant_id} empty="Auswählen..."
+            onChange={(value) => update("participant_id", value)} />
+          <SelectRecord label="Dozent" options={[{ id: "none", name: "Kein Dozent" }, ...lecturers]}
+            value={form.no_lecturer ? "none" : form.lecturer_ids[0]} empty="Auswählen..."
+            onChange={(value) => updateForm({ ...form, no_lecturer: value === "none", lecturer_ids: value && value !== "none" ? [value] : [] })} />
+          <SelectRecord label="Raum (optional)" options={rooms} value={form.room_id} empty="Kein Raum"
+            onChange={(value) => update("room_id", value)} />
+          <div className="grid grid-cols-2 gap-4">
+            {[["start_date", "Zeitraum Start *"], ["end_date", "Zeitraum Ende *"]].map(([key, label]) => (
+              <label className="form-group" key={key}>
+                <span className="form-label">{label}</span>
+                <input type="date" className="form-input" value={form[key]} onChange={(event) => update(key, event.target.value)} />
               </label>
             ))}
           </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div className="form-group">
-            <label className="form-label">Von Datum</label>
-            <input
-              type="date"
-              value={form.start_date}
-              onChange={e => updateForm({ ...form, start_date: e.target.value })}
-              className="form-input"
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <label className="form-group"><span className="form-label">Termine pro Woche</span>
+              <select className="form-input" value={form.sessions_per_week}
+                onChange={(event) => updateForm({ ...form, sessions_count: "", sessions_per_week: Number(event.target.value) })}>
+                {[1, 2, 3, 4, 5].map((count) => <option key={count} value={count}>{count} {count === 1 ? "Termin" : "Termine"}/Woche</option>)}
+              </select>
+            </label>
+            <label className="form-group"><span className="form-label">UE pro Termin</span>
+              <select className="form-input" value={form.ue_per_session} onChange={(event) => update("ue_per_session", Number(event.target.value))}>
+                {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} UE ({count * UE_MINUTES} Min)</option>)}
+                {![1, 2, 3, 4].includes(form.ue_per_session) && <option value={form.ue_per_session}>{Math.round(form.ue_per_session * UE_MINUTES)} Min</option>}
+              </select>
+            </label>
           </div>
-          <div className="form-group">
-            <label className="form-label">Bis Datum</label>
-            <input
-              type="date"
-              value={form.end_date}
-              onChange={e => updateForm({ ...form, end_date: e.target.value })}
-              className="form-input"
-            />
+          <div className="bg-accent/50 rounded-lg p-3 text-sm">
+            <h3 className="font-medium mb-2">Planungsübersicht:</h3>
+            <dl className="grid grid-cols-2 gap-2">
+              <dt className="text-muted-foreground">Zeitraum:</dt><dd>{weeks} Wochen</dd>
+              <dt className="text-muted-foreground">Termine pro Woche:</dt><dd>{form.sessions_per_week}</dd>
+              <dt className="text-muted-foreground">UE pro Termin:</dt><dd>{form.ue_per_session} UE ({Math.round(form.ue_per_session * UE_MINUTES)} Min)</dd>
+              <dt className="text-muted-foreground">Ca. Termine:</dt><dd>{weeks > 0 ? calculateSessions() : "–"}</dd>
+            </dl>
           </div>
-        </div>
-
-        <label className="form-group">
-          <span className="form-label">Lehrplantext (optional)</span>
-          <textarea value={form.curriculum_text} maxLength={30000} onChange={(event) => {
-            updateForm({ ...form, curriculum_text: event.target.value });
-          }} className="form-input min-h-24 resize-y" />
-        </label>
-
-        <div className="bg-accent/50 rounded-lg p-3 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">Zeitraum:</span>
-            <span className="font-medium">{getDateRangeInfo().weeks} Wochen</span>
-          </div>
-          <div className="flex justify-between mt-1">
-            <span className="text-muted-foreground">Ca. Termine:</span>
-            <span className="font-medium">{calculateSessions()}</span>
-          </div>
-        </div>
-
-        <button
-          onClick={getSuggestions}
-          className="btn btn-primary w-full"
-          disabled={invalidUnits || !form.participant_id || (!form.no_lecturer && form.lecturer_ids.length === 0) || loading}
-        >
-          {loading ? 'Analysiere...' : <><Sparkles size={18} /> Vorschläge generieren</>}
-        </button>
+          <details className="space-y-3">
+            <summary className="cursor-pointer text-sm text-muted-foreground">Weitere Planungsoptionen</summary>
+            <SelectRecord label="Kalender" options={calendars} value={form.calendar_id} onChange={(value) => update("calendar_id", value)} />
+            <div className="grid grid-cols-2 gap-3">
+              {[["earliest_start", "Frühestens ab"], ["latest_end", "Spätestens bis"]].map(([key, label]) => (
+                <label key={key} className="form-group"><span className="form-label">{label}</span>
+                  <input type="time" className="form-input" value={form[key]} onChange={(event) => update(key, event.target.value)} />
+                </label>
+              ))}
+              <SelectRecord label="Maßnahme" options={programs} value={form.program_id} empty="Keine Maßnahme"
+                onChange={(value) => update("program_id", value)} />
+              <label className="form-group"><span className="form-label">Genehmigte UE</span>
+                <input className="form-input" type="number" min="1" max="2500" value={form.approved_ue}
+                  placeholder={selectedProgram?.total_ue ? String(selectedProgram.total_ue) : "Optional"}
+                  onChange={(event) => update("approved_ue", event.target.value)} />
+              </label>
+            </div>
+            <label className="form-group block"><span className="form-label">Anzahl Termine (optional)</span>
+              <input type="number" min={1} max={250} className="form-input" value={form.sessions_count}
+                onChange={(event) => update("sessions_count", event.target.value)} />
+            </label>
+            {lecturers.length > 0 && !form.no_lecturer && <fieldset className="space-y-1">
+              <legend className="form-label">Dozenten</legend>
+              {lecturers.map((lecturer) => <label key={lecturer.id} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={form.lecturer_ids.includes(lecturer.id)} onChange={() => toggleLecturer(lecturer.id)} />
+                {lecturer.name}
+              </label>)}
+            </fieldset>}
+            <label className="form-group block"><span className="form-label">Lehrplantext (optional)</span>
+              <textarea value={form.curriculum_text} maxLength={30000} onChange={(event) => update("curriculum_text", event.target.value)}
+                className="form-input min-h-24 resize-y" />
+            </label>
+          </details>
+        </>}
+        {(mode === "manual" || commandSummary) && <button type="button" onClick={getSuggestions}
+          className="btn btn-primary w-full" disabled={!canGenerate || loading}>
+          {loading ? "Analysiere..." : <><Sparkles size={18} /> Vorschläge generieren</>}
+        </button>}
 
         {suggestions.length > 0 && (
           <div className="space-y-3 border-t pt-4">
@@ -1073,7 +1049,7 @@ const AISuggestionsModal = ({ isOpen, onClose, lecturers, participants, calendar
             </button>
           </div>
         )}
-      </fieldset>
+      </fieldset>}
     </Modal>
   );
 };
@@ -1156,172 +1132,15 @@ const MonthCalendarView = ({ events, lecturers, participants, onEventClick, onDa
   );
 };
 
-// Sidebar Component
-const Sidebar = ({
-  lecturers, participants, calendars,
-  onAddLecturer, onEditLecturer, onDeleteLecturer,
-  onAddParticipant, onEditParticipant, onDeleteParticipant, onViewParticipant,
-  onAddCalendar, onSelectCalendar, onCopyCalendar, onDeleteCalendar, calendarFilter, locationName, mobileOpen,
-  activeParticipants, setActiveParticipants
-}) => {
-  const [activeTab, setActiveTab] = useState('participants');
-
-  const toggleParticipantFilter = (id) => {
-    if (activeParticipants.includes(id)) {
-      setActiveParticipants(activeParticipants.filter(p => p !== id));
-    } else {
-      setActiveParticipants([...activeParticipants, id]);
-    }
-  };
-
-  return (
-    <aside className={`sidebar h-screen overflow-y-auto ${mobileOpen ? "sidebar-open" : ""}`} id="calendar-sidebar">
-      <div className="p-4 border-b border-border">
-        <div className="flex items-center gap-3">
-          <Image src="/bak-logo.png" alt="" width={48} height={48} className="w-12 h-12 object-contain" />
-          <div>
-            <h1 className="text-lg font-heading font-bold text-foreground">Bildungsakademie Kiel</h1>
-            <p className="text-xs text-muted-foreground">{locationName || "Terminkalender"}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-4">
-        <div className="flex bg-accent rounded-lg p-1 mb-4">
-          {[
-            { id: 'participants', label: 'Teilnehmer', icon: Users },
-            { id: 'lecturers', label: 'Dozenten', icon: GraduationCap },
-            { id: 'calendars', label: 'Kalender', icon: CalendarIcon }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 flex items-center justify-center gap-1 py-2 px-2 rounded-md text-xs font-medium transition-all ${
-                activeTab === tab.id ? 'bg-surface shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <tab.icon size={14} />
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {activeTab === 'participants' && (
-          <div className="space-y-2 animate-fade-in">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">
-                Teilnehmer ({participants.length})
-              </h3>
-              <button onClick={onAddParticipant} className="btn btn-ghost p-1">
-                <Plus size={18} />
-              </button>
-            </div>
-
-            <div
-              className={`list-item cursor-pointer mb-2 ${activeParticipants.length === 0 ? 'bg-primary/10' : ''}`}
-              onClick={() => setActiveParticipants([])}
-            >
-              <Users size={14} className="mr-2 text-muted-foreground" />
-              <span className="flex-1 text-sm">Alle anzeigen</span>
-              {activeParticipants.length === 0 && <Check size={14} className="text-primary" />}
-            </div>
-
-            {participants.map(p => (
-              <div key={p.id} className="card p-3 mb-2">
-                <div className="flex items-center gap-2">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold cursor-pointer hover:ring-2 ring-primary"
-                    style={{ backgroundColor: p.color }}
-                    onClick={() => toggleParticipantFilter(p.id)}
-                  >
-                    {p.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-medium text-sm truncate">{p.name}</div>
-                    {p.program_start && (
-                      <div className="text-xs text-muted-foreground">
-                        {readCalendarDate(p.program_start).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}
-                      </div>
-                    )}
-                  </div>
-                  <button onClick={() => onViewParticipant(p)} className="btn-ghost p-1" title="Akte">
-                    <User size={14} />
-                  </button>
-                  <button onClick={() => onEditParticipant(p)} className="btn-ghost p-1">
-                    <Edit size={14} />
-                  </button>
-                  <button onClick={() => onDeleteParticipant(p.id)} className="btn-ghost p-1 text-error">
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activeTab === 'lecturers' && (
-          <div className="space-y-2 animate-fade-in">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">
-                Dozenten ({lecturers.length})
-              </h3>
-              <button onClick={onAddLecturer} className="btn btn-ghost p-1">
-                <Plus size={18} />
-              </button>
-            </div>
-            {lecturers.map(l => (
-              <div key={l.id} className="card p-3 mb-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold" style={{ backgroundColor: l.color }}>
-                    {l.name.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-medium text-sm truncate">{l.name}</div>
-                  </div>
-                  <button onClick={() => onEditLecturer(l)} className="btn-ghost p-1">
-                    <Edit size={14} />
-                  </button>
-                  <button onClick={() => onDeleteLecturer(l.id)} className="btn-ghost p-1 text-error">
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activeTab === 'calendars' && (
-          <div className="space-y-2 animate-fade-in">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-medium text-sm text-muted-foreground uppercase tracking-wide">Kalender</h3>
-              <button onClick={onAddCalendar} aria-label="Kalender erstellen" className="btn btn-ghost p-1">
-                <Plus size={18} />
-              </button>
-            </div>
-            <button type="button" className="list-item w-full" aria-pressed={!calendarFilter}
-              onClick={() => onSelectCalendar("")}>Alle Kalender</button>
-            {calendars.map((calendar) => (
-              <div key={calendar.id} className="list-item gap-1">
-                <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: calendar.color }} />
-                <button type="button" className="flex-1 min-w-0 truncate text-left text-sm"
-                  aria-pressed={calendarFilter === calendar.id} onClick={() => onSelectCalendar(calendar.id)}>
-                  {calendar.name}{!calendar.is_active && <span className="text-xs"> · Inaktiv</span>}
-                </button>
-                <button type="button" className="btn-ghost p-1" aria-label={"Termine kopieren aus " + calendar.name}
-                  onClick={() => onCopyCalendar(calendar.id)}><Copy size={16} /></button>
-                <button type="button" className="btn-ghost p-1 text-error" aria-label={calendar.name + " löschen"}
-                  onClick={() => onDeleteCalendar(calendar)}><Trash2 size={16} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </aside>
-  );
+const recordTitles = {
+  rooms: ["Neuer Raum", "Raum bearbeiten"],
+  calendars: ["Neuer Kalender", "Kalender bearbeiten"],
+  programs: ["Neue Maßnahme erstellen", "Maßnahme bearbeiten"],
+  locations: ["Neuer Standort", "Standort bearbeiten"],
+  partners: ["Neuer Partner", "Partner bearbeiten"],
 };
 
-// Main App
-function Workspace({ role, locationId, locations, setLocationId, onLocationsChange, locationName, today }) {
+function Workspace({ role, locationId, locations, setLocationId, onLocationsChange, locationName, today, activeTab, setActiveTab }) {
   const api = useMemo(() => makeApi(locationId), [locationId]);
   const [rooms, setRooms] = useState([]);
   const [programs, setPrograms] = useState([]);
@@ -1329,7 +1148,8 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
   const [roomFilter, setRoomFilter] = useState("");
   const [calendarFilter, setCalendarFilter] = useState("");
   const [management, setManagement] = useState(null);
-  const [series, setSeries] = useState(false);
+  const [copySource, setCopySource] = useState(null);
+  const [status, setStatus] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [error, setError] = useState("");
   const [lecturers, setLecturers] = useState([]);
@@ -1370,33 +1190,51 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
     void loadData();
   }, [loadData]);
 
-  async function loadManagement() {
-    await loadData();
-    if (role === "admin") {
-      const [locations, partners] = await Promise.all([api.get("locations"), api.get("partners")]);
-      onLocationsChange(locations.data);
-      setPartners(partners.data);
-    }
-  }
-
-  async function openManagement(section = "rooms", source = "") {
-    setManagement({ section, source });
-    setSidebarOpen(false);
+  const loadPartners = useCallback(async () => {
+    if (role !== "admin") return;
     try {
-      await loadManagement();
+      const { data } = await api.get("partners");
+      setPartners(data);
     } catch (error) {
-      setError(apiError(error, "Verwaltungsdaten konnten nicht geladen werden."));
+      setError(apiError(error, "Partner konnten nicht geladen werden."));
+    }
+  }, [api, role]);
+
+  useEffect(() => {
+    if (activeTab === "locations") void loadPartners();
+  }, [activeTab, loadPartners]);
+
+  async function reloadRecords(section) {
+    if (section === "locations") onLocationsChange((await api.get("locations")).data);
+    if (section === "partners" || section === "locations") await loadPartners();
+    await loadData();
+  }
+
+  function openRecord(section, item = null) {
+    if (section === "participants") setParticipantModal({ open: true, data: item });
+    else if (section === "lecturers") setLecturerModal({ open: true, data: item });
+    else setManagement({ section, item });
+  }
+
+  async function deleteRecord(section, item) {
+    if (!window.confirm(item.name + " löschen?")) return;
+    try {
+      await api.delete(section + "/" + item.id);
+      if (section === "participants") setActiveParticipants((selected) => selected.filter((id) => id !== item.id));
+      await reloadRecords(section);
+    } catch (error) {
+      setError(apiError(error, "Eintrag konnte nicht gelöscht werden."));
     }
   }
 
-  async function deleteCalendar(calendar) {
-    if (!window.confirm(calendar.name + " löschen?")) return;
+  async function migrateLocations() {
+    if (!window.confirm("Alle Einträge ohne Standort dem Hauptstandort zuordnen?")) return;
     try {
-      await api.delete("calendars/" + calendar.id);
-      if (calendarFilter === calendar.id) setCalendarFilter("");
+      const { data } = await api.post("locations/migrate", {});
+      setStatus(data.migrated + " Einträge zugeordnet.");
       await loadData();
     } catch (error) {
-      setError(apiError(error, "Kalender konnte nicht gelöscht werden."));
+      setError(apiError(error, "Einträge konnten nicht zugeordnet werden."));
     }
   }
 
@@ -1418,33 +1256,11 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
     setLecturerModal({ open: false, data: null });
   };
 
-  const handleDeleteLecturer = async (id) => {
-    try {
-      await api.delete("lecturers/" + id);
-      await loadData();
-    } catch (error) {
-      setError(apiError(error, "Dozent konnte nicht gelöscht werden."));
-    }
-  };
-
   const handleSaveParticipant = async (data) => {
-    try {
-      if (participantModal.data) await api.put("participants/" + participantModal.data.id, data);
-      else await api.post("participants", data);
-      await loadData();
-      setParticipantModal({ open: false, data: null });
-    } catch (error) {
-      setError(apiError(error, "Teilnehmer konnte nicht gespeichert werden."));
-    }
-  };
-
-  const handleDeleteParticipant = async (id) => {
-    try {
-      await api.delete("participants/" + id);
-      await loadData();
-    } catch (error) {
-      setError(apiError(error, "Teilnehmer konnte nicht gelöscht werden."));
-    }
+    if (participantModal.data) await api.put("participants/" + participantModal.data.id, data);
+    else await api.post("participants", data);
+    await loadData();
+    setParticipantModal({ open: false, data: null });
   };
 
   const handleSaveEvent = async (data) => {
@@ -1514,60 +1330,40 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
 
   return (
     <div className="App flex">
-      <Sidebar
-        mobileOpen={sidebarOpen}
-        lecturers={lecturers}
-        participants={participants}
-        calendars={calendars}
-        onAddLecturer={() => setLecturerModal({ open: true, data: null })}
-        onEditLecturer={(l) => setLecturerModal({ open: true, data: l })}
-        onDeleteLecturer={handleDeleteLecturer}
-        onAddParticipant={() => setParticipantModal({ open: true, data: null })}
-        onEditParticipant={(p) => setParticipantModal({ open: true, data: p })}
-        onDeleteParticipant={handleDeleteParticipant}
-        onViewParticipant={(p) => setParticipantDetailModal({ open: true, data: p })}
-        onAddCalendar={() => openManagement("calendars")}
-        onSelectCalendar={(id) => { setCalendarFilter(id); setSidebarOpen(false); }}
-        onCopyCalendar={(id) => openManagement("calendars", id)}
-        onDeleteCalendar={deleteCalendar}
-        calendarFilter={calendarFilter}
-        locationName={locationName}
-        activeParticipants={activeParticipants}
-        setActiveParticipants={setActiveParticipants}
+      <CalendarSidebar
+        role={role} locationName={locationName} activeTab={activeTab} setActiveTab={setActiveTab} mobileOpen={sidebarOpen}
+        catalogs={{ participants, lecturers, programs, rooms, calendars, locations, partners }}
+        open={openRecord} remove={deleteRecord} copy={setCopySource} migrate={migrateLocations}
+        viewParticipant={(data) => setParticipantDetailModal({ open: true, data })}
+        activeParticipants={activeParticipants} setActiveParticipants={setActiveParticipants}
+        calendarFilter={calendarFilter} selectCalendar={(id) => { setCalendarFilter(id); setSidebarOpen(false); }}
+        roomFilter={roomFilter} selectRoom={(id) => { setRoomFilter(id); setSidebarOpen(false); }}
+        locationId={locationId} selectLocation={setLocationId}
       />
 
-      <main className="calendar-workspace flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto h-screen">
+      <main className="calendar-workspace flex-1 min-w-0 p-4 lg:p-6 overflow-y-auto h-screen">
         <div className="max-w-6xl mx-auto">
-          <div className="flex flex-wrap gap-3 items-center mb-4">
-            <button type="button" className="mobile-sidebar-button btn btn-secondary" aria-controls="calendar-sidebar"
-              aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}>Navigation</button>
-            {role === "admin" && locations.length > 0 && <SelectRecord label="Standort" options={locations} value={locationId}
-              empty="Alle Standorte" onChange={setLocationId} />}
-            {locationName && role === "partner" && <span className="font-semibold">{locationName}</span>}
-            <SelectRecord label="Kalender" options={calendars}
-              value={calendarFilter} empty="Alle Kalender" onChange={setCalendarFilter} />
-            <SelectRecord label="Raum" options={rooms} value={roomFilter} empty="Alle Räume" onChange={setRoomFilter} />
-            <button className="btn btn-secondary" onClick={() => openManagement()}>Verwaltung</button>
-          </div>
+          <button type="button" className="mobile-sidebar-button btn btn-secondary mb-3" aria-controls="calendar-sidebar"
+            aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}>Navigation</button>
           {error && <p role="alert" className="text-error mb-4">{error}</p>}
-          <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
-            <div className="flex items-center gap-2 sm:gap-4">
+          {status && <p role="status" className="text-muted-foreground mb-4">{status}</p>}
+          <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-4">
               <button onClick={prevPeriod} aria-label="Vorheriger Zeitraum" className="btn btn-ghost p-2"><ChevronLeft size={20} /></button>
-              <h1 className="text-2xl font-heading font-bold sm:min-w-[180px] text-center">{getHeaderTitle()}</h1>
+              <h1 className="text-lg sm:text-2xl font-heading font-bold text-center">{getHeaderTitle()}</h1>
               <button onClick={nextPeriod} aria-label="Nächster Zeitraum" className="btn btn-ghost p-2"><ChevronRight size={20} /></button>
-              <button onClick={() => setCurrentDate(new Date())} className="btn btn-secondary text-sm">Heute</button>
+              <button onClick={() => setCurrentDate(readCalendarDate(today))} className="btn btn-secondary text-sm">Heute</button>
             </div>
-            <div className="flex flex-wrap gap-2 justify-end">
-              <SignOutButton />
+            <div className="flex flex-wrap gap-2">
               {/* View Mode Toggle */}
               <div className="flex bg-accent rounded-lg p-1">
-                <button onClick={() => setViewMode('month')} className={`p-2 rounded ${viewMode === 'month' ? 'bg-surface shadow-sm' : ''}`} title="Monat">
+                <button onClick={() => setViewMode('month')} className={`p-2 rounded ${viewMode === 'month' ? 'bg-surface shadow-sm' : ''}`} title="Monat" aria-label="Monat" aria-pressed={viewMode === 'month'}>
                   <LayoutGrid size={18} />
                 </button>
-                <button onClick={() => setViewMode('week')} className={`p-2 rounded ${viewMode === 'week' ? 'bg-surface shadow-sm' : ''}`} title="Woche">
+                <button onClick={() => setViewMode('week')} className={`p-2 rounded ${viewMode === 'week' ? 'bg-surface shadow-sm' : ''}`} title="Woche" aria-label="Woche" aria-pressed={viewMode === 'week'}>
                   <CalendarDays size={18} />
                 </button>
-                <button onClick={() => setViewMode('day')} className={`p-2 rounded ${viewMode === 'day' ? 'bg-surface shadow-sm' : ''}`} title="Tag">
+                <button onClick={() => setViewMode('day')} className={`p-2 rounded ${viewMode === 'day' ? 'bg-surface shadow-sm' : ''}`} title="Tag" aria-label="Tag" aria-pressed={viewMode === 'day'}>
                   <List size={18} />
                 </button>
               </div>
@@ -1589,13 +1385,13 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
                 )}
               </div>
 
-              <button onClick={() => setSeries(true)} className="btn btn-secondary">Serientermine</button>
               <button onClick={() => setAiModal(true)} className="btn btn-secondary">
                 <Sparkles size={18} /> KI-Planung
               </button>
               <button onClick={() => setEventModal({ open: true, data: { calendar_id: calendarFilter, room_id: roomFilter } })} className="btn btn-primary">
                 <Plus size={18} /> Neuer Termin
               </button>
+              <SignOutButton ghost />
             </div>
           </div>
 
@@ -1667,27 +1463,31 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
         />
       </Modal>
 
-      <Modal isOpen={Boolean(management)} onClose={() => setManagement(null)} title="Verwaltung" wide>
-        <CalendarManagement key={management?.section + ":" + management?.source} initialSection={management?.section} sourceCalendar={management?.source} api={api} reload={loadManagement} participants={participants} locations={locations}
-          catalogs={{ rooms, calendars, programs, ...(role === "admin" ? { locations, partners } : {}) }} />
-      </Modal>
+      {management && <Modal isOpen onClose={() => setManagement(null)}
+        title={recordTitles[management.section][management.item ? 1 : 0]}>
+        <CalendarRecordForm section={management.section} item={management.item} locations={locations}
+          participants={participants} api={api} onClose={() => setManagement(null)}
+          onSaved={async () => { await reloadRecords(management.section); setManagement(null); }} />
+      </Modal>}
 
-      <Modal isOpen={series} onClose={() => setSeries(false)} title="Serientermine planen" wide>
-        <SeriesPlanner api={api} startDate={calendarDate(currentDate)} participants={participants} lecturers={lecturers}
-          calendars={calendars.filter((item) => item.is_active)} rooms={rooms.filter((item) => item.is_active)}
-          onSaved={async () => { await loadData(); setSeries(false); }} />
-      </Modal>
+      {copySource && <Modal isOpen onClose={() => setCopySource(null)} title="Termine kopieren">
+        <CalendarCopyForm source={copySource} calendars={calendars} api={api} onClose={() => setCopySource(null)}
+          onCopied={async (count) => { await loadData(); setCopySource(null); setStatus(count + " Termine kopiert."); }} />
+      </Modal>}
 
-      <AISuggestionsModal
+      {aiModal && <AISuggestionsModal
         api={api}
         calendars={calendars.filter((item) => item.is_active)}
-        rooms={rooms}
-        isOpen={aiModal}
+        rooms={rooms.filter((item) => item.is_active)}
+        programs={programs}
+        isOpen
+        today={today}
         onClose={() => setAiModal(false)}
         lecturers={lecturers}
         participants={participants}
         onCreateEvents={handleBulkCreateEvents}
-      />
+        onSeriesSaved={async () => { await loadData(); setAiModal(false); }}
+      />}
     </div>
   );
 }
@@ -1695,6 +1495,7 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
 export default function CalendarApp({ role, initialLocations, locationName, today }) {
   const [locations, setLocations] = useState(initialLocations);
   const [locationId, setLocationId] = useState("");
+  const [activeTab, setActiveTab] = useState("participants");
 
   function onLocationsChange(next) {
     setLocations(next);
@@ -1702,5 +1503,6 @@ export default function CalendarApp({ role, initialLocations, locationName, toda
   }
 
   return <Workspace key={locationId} role={role} locationId={locationId} setLocationId={setLocationId}
-    locations={locations} locationName={locationName} today={today} onLocationsChange={onLocationsChange} />;
+    locations={locations} locationName={locationName} today={today} onLocationsChange={onLocationsChange}
+    activeTab={activeTab} setActiveTab={setActiveTab} />;
 }
