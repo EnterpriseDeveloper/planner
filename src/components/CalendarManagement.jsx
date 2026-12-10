@@ -17,6 +17,13 @@ export function SelectRecord({ label, value, options, onChange, empty = "Ohne Zu
 
 const calendarColors = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899"];
 const roomColors = ["#8B5CF6", "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#EC4899", "#6366F1", "#14B8A6"];
+const curriculumPlaceholder = [
+  "Fügen Sie hier den Lehrplan ein. Die KI extrahiert automatisch die Themen mit empfohlenen Unterrichtseinheiten. Beispiel:",
+  "- Excel Grundlagen: Zellen, Formeln, Formatierung",
+  "- Pivot-Tabellen erstellen und analysieren",
+  "- Diagramme und Visualisierungen",
+  "- Makros und VBA Einführung",
+].join("\n");
 
 const initial = {
   rooms: { name: "", capacity: "", description: "", color: roomColors[0], is_active: true },
@@ -44,6 +51,8 @@ export function CalendarRecordForm({ section, item, locations, participants, api
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const expandedSave = !["calendars", "programs"].includes(section);
+  const creatingProgram = section === "programs" && !item;
+  const submitLabel = creatingProgram ? "Maßnahme erstellen" : item || expandedSave ? "Speichern" : "Erstellen";
   const swatches = section === "calendars" ? calendarColors : roomColors;
 
   function change(key, value) {
@@ -122,12 +131,12 @@ export function CalendarRecordForm({ section, item, locations, participants, api
         <label className="form-group block">
           <span className="form-label">Lehrplan / Inhalte <small className="text-muted-foreground">(Die KI analysiert und erstellt Themen)</small></span>
           <textarea className="form-input min-h-[150px] resize-y" value={form.content_text} maxLength={30000}
-            placeholder={"Fügen Sie hier den Lehrplan ein. Die KI extrahiert automatisch die Themen mit empfohlenen Unterrichtseinheiten.\n\nBeispiel:\n- Excel Grundlagen: Zellen, Formeln, Formatierung\n- Pivot-Tabellen erstellen und analysieren"}
+            placeholder={curriculumPlaceholder}
             onChange={(event) => change("content_text", event.target.value)} />
         </label>
         <div className="bg-info/10 rounded-lg p-3 text-sm text-muted-foreground">
           <strong className="block text-info mb-1">Hinweis:</strong>
-          Die KI analysiert den Lehrplan und erstellt eine Liste der Themen mit empfohlenen UE (Unterrichtseinheiten).
+          Die KI analysiert den Lehrplan und erstellt automatisch eine strukturierte Liste der Themen mit empfohlenen UE (Unterrichtseinheiten). Dies kann bei der späteren Terminplanung verwendet werden.
         </div>
         {item?.topics?.length > 0 && <ul className="list-disc pl-5 text-sm">
           {item.topics.map((topic) => <li key={topic.order}>{topic.title} · {topic.suggested_ue} UE</li>)}
@@ -138,8 +147,8 @@ export function CalendarRecordForm({ section, item, locations, participants, api
       <div className={`flex gap-3 ${expandedSave ? "pt-4" : ""}`}>
         <button type="button" className={`btn btn-secondary ${expandedSave ? "order-last" : "flex-1"}`} onClick={onClose}>Abbrechen</button>
         <button type="submit" className="btn btn-primary flex-1">
-          {section === "programs" && !item ? <BookOpen size={18} /> : <Check size={18} />}
-          {busy ? "Speichert..." : item || expandedSave ? "Speichern" : section === "programs" ? "Maßnahme erstellen" : "Erstellen"}
+          {creatingProgram ? <BookOpen size={18} /> : <Check size={18} />}
+          {busy ? (creatingProgram ? "Analysiere..." : "Speichert...") : submitLabel}
         </button>
       </div>
     </fieldset>
