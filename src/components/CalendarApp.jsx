@@ -195,7 +195,7 @@ const UnavailabilityEditor = ({ unavailabilities, onChange }) => {
 };
 
 // Lecturer Form
-const LecturerForm = ({ lecturer, onSave, onClose }) => {
+const LecturerForm = ({ lecturer, onSave, onClose, minPasswordLength }) => {
   const [form, setForm] = useState({
     name: lecturer?.name || '',
     color: lecturer?.color || COLORS[0],
@@ -245,7 +245,7 @@ const LecturerForm = ({ lecturer, onSave, onClose }) => {
           </label>
           <label>
             <span className="form-label">{lecturer?.user ? "Neues Passwort" : "Passwort"}</span>
-            <input type="password" autoComplete="new-password" minLength={14} maxLength={128}
+            <input type="password" autoComplete="new-password" minLength={minPasswordLength} maxLength={128}
               placeholder={lecturer?.user ? "(unverändert)" : "Passwort setzen"}
               required={Boolean(form.email && !lecturer?.user)} className="form-input" value={form.password}
               onChange={(event) => setForm({ ...form, password: event.target.value })} />
@@ -1095,7 +1095,7 @@ const recordTitles = {
   partners: ["Neuer Partner", "Partner bearbeiten"],
 };
 
-function Workspace({ role, locationId, locations, setLocationId, onLocationsChange, locationName, today, activeTab, setActiveTab }) {
+function Workspace({ role, locationId, locations, setLocationId, onLocationsChange, locationName, today, activeTab, setActiveTab, minPasswordLength }) {
   const api = useMemo(() => makeApi(locationId), [locationId]);
   const [rooms, setRooms] = useState([]);
   const [programs, setPrograms] = useState([]);
@@ -1391,7 +1391,7 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
 
       {/* Modals */}
       <Modal isOpen={lecturerModal.open} onClose={() => setLecturerModal({ open: false, data: null })} title={lecturerModal.data ? 'Dozent bearbeiten' : 'Neuer Dozent'}>
-        <LecturerForm lecturer={lecturerModal.data} onSave={handleSaveLecturer} onClose={() => setLecturerModal({ open: false, data: null })} />
+        <LecturerForm lecturer={lecturerModal.data} minPasswordLength={minPasswordLength} onSave={handleSaveLecturer} onClose={() => setLecturerModal({ open: false, data: null })} />
       </Modal>
 
       <Modal isOpen={participantModal.open} onClose={() => setParticipantModal({ open: false, data: null })} title={participantModal.data ? 'Teilnehmer bearbeiten' : 'Neuer Teilnehmer'}>
@@ -1420,7 +1420,7 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
 
       {management && <Modal isOpen onClose={() => setManagement(null)}
         title={recordTitles[management.section][management.item ? 1 : 0]}>
-        <CalendarRecordForm section={management.section} item={management.item} locations={locations}
+        <CalendarRecordForm minPasswordLength={minPasswordLength} section={management.section} item={management.item} locations={locations}
           participants={participants} api={api} onClose={() => setManagement(null)}
           onSaved={async () => { await reloadRecords(management.section); setManagement(null); }} />
       </Modal>}
@@ -1446,7 +1446,7 @@ function Workspace({ role, locationId, locations, setLocationId, onLocationsChan
   );
 }
 
-export default function CalendarApp({ role, initialLocations, locationName, today }) {
+export default function CalendarApp({ role, initialLocations, locationName, today, minPasswordLength }) {
   const [locations, setLocations] = useState(initialLocations);
   const [locationId, setLocationId] = useState("");
   const [activeTab, setActiveTab] = useState("participants");
@@ -1458,5 +1458,5 @@ export default function CalendarApp({ role, initialLocations, locationName, toda
 
   return <Workspace key={locationId} role={role} locationId={locationId} setLocationId={setLocationId}
     locations={locations} locationName={locationName} today={today} onLocationsChange={onLocationsChange}
-    activeTab={activeTab} setActiveTab={setActiveTab} />;
+    activeTab={activeTab} setActiveTab={setActiveTab} minPasswordLength={minPasswordLength} />;
 }

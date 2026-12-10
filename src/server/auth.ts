@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { getDb } from "./db";
 import { HttpError } from "./http";
+import { minimumPasswordLength } from "./password-policy.ts";
 
 function asOrigin(value: string) {
   const url = new URL(value);
@@ -47,7 +48,7 @@ function createAuth() {
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
-      minPasswordLength: 14,
+      minPasswordLength: minimumPasswordLength(),
       maxPasswordLength: 128,
     },
     databaseHooks: {

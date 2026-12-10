@@ -2,6 +2,7 @@ import { hashPassword } from "better-auth/crypto";
 import type { Prisma } from "../generated/prisma/client";
 import { getDb } from "./db";
 import { HttpError, json, readBody } from "./http";
+import { minimumPasswordLength } from "./password-policy.ts";
 import { partner } from "./validation";
 
 export const staffFields = {
@@ -14,7 +15,7 @@ export async function writeCredential(
   hash: string | undefined,
   existing?: string,
 ) {
-  if (!existing && !hash) throw new HttpError(422, "Ein Passwort mit mindestens 14 Zeichen ist erforderlich.");
+  if (!existing && !hash) throw new HttpError(422, `Ein Passwort mit mindestens ${minimumPasswordLength()} Zeichen ist erforderlich.`);
   const match = await tx.user.findUnique({ where: { email: data.email }, select: { id: true } });
   if (match && match.id !== existing) throw new HttpError(409, "Diese E-Mail-Adresse ist bereits vergeben.");
   const user = existing

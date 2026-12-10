@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { minimumPasswordLength } from "./password-policy.ts";
 
 export const date = z.iso.date();
 export const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -26,7 +27,7 @@ export const absence = z.object({
 ), "Ungültige Abwesenheit");
 
 export const email = z.email().max(254).transform((value) => value.toLowerCase());
-export const password = z.string().min(14).max(128);
+export const password = z.string().min(minimumPasswordLength()).max(128);
 
 export const lecturer = z.object({
   name, color, notes: text, unavailabilities: z.array(absence).max(500).optional(),

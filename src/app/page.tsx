@@ -4,6 +4,7 @@ import CalendarApp from "@/components/CalendarApp";
 import { LecturerSchedule } from "@/components/LecturerSchedule";
 import { getActor } from "@/server/access";
 import { getDb } from "@/server/db";
+import { minimumPasswordLength } from "@/server/password-policy";
 
 export default async function Page() {
   const actor = await getActor(await headers());
@@ -20,5 +21,6 @@ export default async function Page() {
   const locationName = actor.location_id
     ? (await db.location.findUnique({ where: { id: actor.location_id }, select: { name: true } }))?.name ?? null
     : null;
-  return <CalendarApp role={actor.role} initialLocations={initialLocations} locationName={locationName} today={today} />;
+  return <CalendarApp role={actor.role} initialLocations={initialLocations} locationName={locationName}
+    today={today} minPasswordLength={minimumPasswordLength()} />;
 }

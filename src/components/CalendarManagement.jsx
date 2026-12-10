@@ -41,7 +41,7 @@ const nameFields = {
   partners: ["Partner-Name *", "z.B. Max Mustermann, Firma XY..."],
 };
 
-export function CalendarRecordForm({ section, item, locations, participants, api, onSaved, onClose }) {
+export function CalendarRecordForm({ section, item, locations, participants, api, onSaved, onClose, minPasswordLength }) {
   const [form, setForm] = useState({
     ...initial[section],
     ...Object.fromEntries(Object.keys(initial[section]).filter((key) => key in (item ?? {})).map((key) => [key, item[key]])),
@@ -81,7 +81,7 @@ export function CalendarRecordForm({ section, item, locations, participants, api
     return <label className="form-group block">
       <span className="form-label">{label}</span>
       <input className="form-input" type={type} required={required} value={form[key] ?? ""} placeholder={placeholder}
-        min={type === "number" ? 1 : undefined} minLength={type === "password" ? 14 : undefined}
+        min={type === "number" ? 1 : undefined} minLength={type === "password" ? minPasswordLength : undefined}
         autoComplete={type === "password" ? "new-password" : undefined}
         onChange={(event) => change(key, event.target.value)} />
     </label>;

@@ -25,11 +25,11 @@ Der Kalender ist unter http://localhost:3000 erreichbar. Bei einem anderen Port 
 
 Passwörter werden gehasht. Sitzungen laufen nach zwölf Stunden ab. Geänderte oder deaktivierte Partnerkonten verlieren ihre bisherigen Sitzungen.
 
-Für den Befehl müssen `CALENDAR_USER_EMAIL`, `CALENDAR_USER_NAME` und `CALENDAR_USER_PASSWORD` gesetzt sein. Beispiel in Bash mit verdeckter Passworteingabe und mindestens 14 Zeichen.
+Für den Befehl müssen `CALENDAR_USER_EMAIL`, `CALENDAR_USER_NAME` und `CALENDAR_USER_PASSWORD` gesetzt sein. In Vercel Preview (Stage) und Production gilt ein Minimum von 8 Zeichen, lokal sind es 14. Bei der Kontoanlage vom lokalen Terminal für eine entfernte Datenbank den Zielwert `CALENDAR_TARGET_ENV=preview` bzw. `CALENDAR_TARGET_ENV=production` setzen. Beispiel für Stage in Bash, nachdem die Verbindungsdaten der Stage-Datenbank gesetzt wurden.
 
 ```bash
 read -r -s -p "Passwort: " calendar_password; printf '\n'
-CALENDAR_USER_EMAIL=team@example.com CALENDAR_USER_NAME="Kalenderteam" \
+CALENDAR_TARGET_ENV=preview CALENDAR_USER_EMAIL=team@example.com CALENDAR_USER_NAME="Kalenderteam" \
   CALENDAR_USER_PASSWORD="$calendar_password" npm run auth:create-user
 unset calendar_password
 ```
