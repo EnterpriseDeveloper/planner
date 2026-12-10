@@ -118,6 +118,40 @@
   outline-offset: 3px;
 }
 
+.passwordField {
+  position: relative;
+}
+
+.passwordField input {
+  padding-inline-end: 50px;
+}
+
+.passwordToggle {
+  position: absolute;
+  inset-inline-end: 2px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 7px;
+  color: #435d71;
+  background: transparent;
+  cursor: pointer;
+}
+
+.passwordToggle:hover {
+  background: #e7f2f7;
+  color: #153b58;
+}
+
+.passwordToggle:focus-visible {
+  outline: 2px solid #177d9d;
+  outline-offset: -2px;
+}
+
 .error {
   margin: 0;
   padding: 10px 12px;
